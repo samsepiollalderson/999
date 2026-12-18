@@ -43,14 +43,343 @@ summary{cursor:pointer;font-weight:650}
 label{display:block;color:var(--muted);font-size:13px;margin-top:8px}
 @media(min-width:640px){body{padding-left:30px;padding-right:30px}article{padding:20px}}
 @media(max-width:380px){body{padding-left:11px;padding-right:11px}.set{gap:4px;grid-template-columns:17px 1.2fr 1fr 1fr 32px 21px}article{padding:11px}}
+
+.exercise{padding:0 14px 12px;margin:10px 0}
+.exercise:not([open]){padding-bottom:0}
+.exercise summary{list-style:none;display:flex;align-items:center;gap:10px;padding:17px 0;color:var(--ink)}
+.exercise summary::-webkit-details-marker{display:none}
+.exercise summary:before{content:'›';display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:20px}
+.exercise[open] summary:before{transform:rotate(90deg);color:var(--accent)}
+.exercise summary strong{font-size:17px;flex:1;letter-spacing:-.4px}
+.count{font-size:12px;color:var(--accent);background:#272e1b;padding:5px 9px;border-radius:30px}
+.addset{width:100%;margin-top:8px;background:transparent;color:var(--muted);border-style:dashed}
+details:not(.exercise) summary{font-size:15px}
+.daypick summary{color:var(--ink)}.daypick summary span{float:right;color:var(--muted);font-size:12px}.daypick button{width:100%}
+
+    :root {
+      --bg: #0b0d12;
+      --text: #f5f7fb;
+      --muted: #9ca3af;
+      --line: rgba(255,255,255,.11);
+      --accent: #a3ff12;
+      --accent2: #58d6ff;
+      --danger: #ff4d6d;
+      --radius: 18px;
+      --shadow: 0 24px 70px rgba(0,0,0,.35);
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% 0%, rgba(163,255,18,.15), transparent 30rem),
+        radial-gradient(circle at 90% 10%, rgba(88,214,255,.12), transparent 28rem),
+        var(--bg);
+    }
+
+    .label {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      font-weight: 900;
+      margin-bottom: 6px;
+      letter-spacing: .8px;
+    }
+
+    input, textarea {
+      width: 100%;
+      background: rgba(0,0,0,.24);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px;
+      outline: none;
+    }
+
+    input:focus, textarea:focus {
+      border-color: rgba(163,255,18,.52);
+      box-shadow: 0 0 0 4px rgba(163,255,18,.07);
+    }
+
+    .day-card {
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.045));
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 14px 50px rgba(0,0,0,.22);
+    }
+
+    .day-head {
+      width: 100%;
+      cursor: pointer;
+      user-select: none;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      text-align: left;
+      background: transparent;
+      color: var(--text);
+      padding: 17px;
+    }
+
+    .day-title-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .chev {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,.08);
+      border: 1px solid var(--line);
+      transition: .18s ease;
+    }
+
+    .day-card[open] .chev {
+      transform: rotate(90deg);
+      background: rgba(163,255,18,.15);
+      border-color: rgba(163,255,18,.35);
+    }
+
+    .day-name {
+      font-size: 22px;
+      font-weight: 950;
+      letter-spacing: -.5px;
+    }
+
+    .pill {
+      border-radius: 999px;
+      background: rgba(255,255,255,.075);
+      border: 1px solid var(--line);
+      padding: 6px 9px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 850;
+    }
+
+    .pill.done {
+      color: #071000;
+      background: var(--accent);
+      border-color: transparent;
+    }
+
+    .day-progress {
+      width: min(260px, 100%);
+      height: 9px;
+      background: rgba(255,255,255,.08);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+
+    .bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: inherit;
+    }
+
+    .day-body {
+      display: none;
+      padding: 0 14px 14px;
+    }
+
+    .day-card[open] .day-body { display: block; }
+
+    .exercise-card {
+      background: rgba(0,0,0,.18);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    .exercise-card[open] .exercise-chevron {
+      transform: rotate(90deg);
+      background: rgba(163,255,18,.15);
+      border-color: rgba(163,255,18,.35);
+    }
+
+    .exercise-top {
+      width: 100%;
+      cursor: pointer;
+      user-select: none;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      padding: 12px;
+    }
+
+    .ex-title {
+      font-weight: 950;
+      font-size: 17px;
+    }
+
+    .ex-title small {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      margin-top: 3px;
+    }
+
+    .exercise-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .exercise-chevron {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,.08);
+      border: 1px solid var(--line);
+      transition: .18s ease;
+      flex: 0 0 auto;
+    }
+
+    .exercise-body {
+      display: none;
+      padding: 0 12px 12px;
+    }
+
+    .exercise-card[open] .exercise-body {
+      display: block;
+    }
+
+    .set-grid {
+      display: grid;
+      gap: 8px;
+    }
+
+    .set-row {
+      display: grid;
+      grid-template-columns: 35px 60px 1fr 1fr 46px;
+      gap: 8px;
+      align-items: center;
+      background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 14px;
+      padding: 9px;
+    }
+
+    .set-num {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .check {
+      width: 25px;
+      height: 25px;
+      accent-color: var(--accent);
+    }
+
+    .mini-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      color: var(--text);
+      background: rgba(255,255,255,.075);
+      border: 1px solid var(--line);
+      font-weight: 950;
+    }
+
+    .mini-btn.danger {
+      color: #ffbdc8;
+      background: rgba(255,77,109,.12);
+      border-color: rgba(255,77,109,.28);
+    }
+
+    .exercise-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+
+body{margin:auto;max-width:940px;--ink:var(--text)}
+header b{font-weight:950;font-size:32px}
+.day-card,.exercise-card{padding:0; margin:0 0 12px}
+summary::-webkit-details-marker{display:none}
+.day-head,.exercise-top{list-style:none;line-height:1.25;grid-template-columns:1fr}
+.day-progress{width:100%}
+.day-name,.ex-title{overflow-wrap:anywhere}
+.exercise-title-row{font-size:17px;font-weight:950;color:var(--text)}
+.exercise-body>.mini-btn{margin-bottom:10px}
+.mini-btn{padding:0}
+.set-row input,.set-row label{margin:0}
+.set-row input:not(.check){font-size:16px}
+.set-row .check{padding:0;cursor:pointer}
+.set-row .label{font-size:11px}
+.exercise-top small{font-size:12px;color:var(--muted);font-weight:700;display:block;margin-top:5px}
+.sessiontools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0}
+.sessiontools p{margin:0}
+.day-body>p{color:var(--text)}
+nav button.on{color:var(--accent);background:#a3ff1214}
+@media(max-width:600px){
+ body{padding-inline:9px}.day-head{padding:12px}.day-title-row{gap:6px}.day-name{font-size:19px}
+ .pill{font-size:11px;padding:5px 7px}.day-body{padding:0 7px 7px}.exercise-body{padding:0 7px 7px}
+ .exercise-top{padding:11px}.exercise-title-row{gap:7px}.set-row{grid-template-columns:22px 27px 1fr 1fr 32px;gap:5px;padding:8px 5px}
+ .set-row .mini-btn{width:32px;height:36px}.set-row input:not(.check){padding:9px 5px}
+ .set-row .label{font-size:10px;letter-spacing:.3px}.chev,.exercise-chevron{width:27px;height:27px}
+}
+
+.set-row input.check{-webkit-appearance:none;appearance:none;border-radius:8px;width:25px;height:25px;border:1.5px solid #ffffff45;background:#ffffff0b;transition:background-color .14s,border-color .14s;display:grid;place-content:center}
+.set-row input.check:checked{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l4.5 5L19 7' fill='none' stroke='%23172808' stroke-width='3.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/21px no-repeat;border-color:var(--accent)}
+.check:focus-visible{outline:2px solid var(--accent2);outline-offset:3px}
+.chev,.exercise-chevron{color:#bdc6cf;transition:transform .2s ease,background .2s ease}
+.day-card[open] .chev,.exercise-card[open] .exercise-chevron{color:var(--accent)}
+@media(forced-colors:active){.set-row input.check{appearance:auto}}
+#app{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:0}
+html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+#undoSet{position:fixed;bottom:calc(85px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:9;background:#22262d;border:1px solid var(--line);border-radius:15px;padding:7px 8px 7px 15px;white-space:nowrap;box-shadow:0 6px 28px #0008;font-size:14px}
+#undoSet button{margin-left:12px}
+.mini-btn{touch-action:manipulation}
+.last{display:block;color:var(--accent2);font-size:11px;font-weight:650;margin-top:5px;line-height:1.3}
+
+.resultRow{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px 0;border-bottom:1px solid #ffffff0d;font-size:14px}
+.resultRow strong{margin-right:5px;overflow-wrap:anywhere}
+.resultRow+.row,.resultRow+button{margin-top:14px}
+.resultSet{display:inline-flex;align-items:center;gap:7px;background:#ffffff09;border:1px solid var(--line);border-radius:99px;padding:5px 10px 5px 5px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.resultSet span{color:var(--accent);background:#a3ff1217;padding:3px 7px;border-radius:99px;font-size:11px}
+.resultSet i{font-style:normal;color:var(--accent2)}
+.resultRow small{color:var(--muted)}
+.datePick{position:relative;display:block;border:1px solid var(--line);padding:12px;border-radius:12px;margin:10px 0;font-size:14px;font-weight:750}
+.datePick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.datePick:focus-within{outline:2px solid var(--accent)}
+.datePick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 </style>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
-<nav id=tabs></nav><main id=app></main>
+<aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
 <script>
 'use strict'
 const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const uid=()=>crypto.randomUUID(), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
-let db,S,page=0,day='',busy=false,timer,version=0,failed=false
+let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
 const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
 const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
 const blank=()=>({reps:'',weight:'',completed:false})
@@ -65,6 +394,7 @@ function save(){
  o.put({key:'split-v2',value:S})
  if(!failed)msg(S.url?'Sync pending':'Local only')
  clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
+ return o.transaction
 }
 async function init(){
  const op=indexedDB.open('SplitLogIndexedDB')
@@ -91,94 +421,201 @@ async function init(){
  }
  draw();sync()
 }
-function go(i){page=i;draw()}
+function go(i){clearUndo();page=i;draw();window.scrollTo(0,0)}
 function navIcon(i){
  const paths=['M3 9v6m3-9v12m3-6h6m3-6v12m3-9v6','M3 12a9 9 0 1 0 3-7M3 3v5h5m4-1v5l4 2','M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z','M12 3l2 3 4 1 2 4-2 4-4 2-2 4-3-4-4-2-2-4 2-4 4-1zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8']
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
 }
 function draw(){
- $('tabs').innerHTML=['Workout','History','Split','Settings'].map((n,i)=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
- $('app').innerHTML=[work,historyView,edit,settings][page]()
+ $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
+ $('app').innerHTML=[work,historyView,null,settings][page]()
  if(!page&&current())stats()
+ document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
 }
 function stats(){
  let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
  $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+done.reduce((n,s)=>n+s.reps*s.weight,0).toLocaleString()+' kg volume'
- $('bar').value=done.length/Math.max(1,all.length)
+ const pct=Math.round(100*done.length/Math.max(1,all.length))
+ $('bar').style.width=pct+'%'
+ $('percent').textContent=pct+'%'
+ $('total').textContent=done.length+'/'+all.length+' sets'
+ current().list.forEach((x,i)=>{
+ let n=x.sets.filter(z=>z.completed).length+'/'+x.sets.length+' sets'
+ if($('count'+i))$('count'+i).textContent=n
+ if($('detail'+i))$('detail'+i).textContent=n+' completed'
+ })
 }
 function previous(x){
- for(let [k,{data:w}] of sessions()){
- if(!w.done||k===S.active||w.date>current().date)continue
- let y=w.list.find(y=>y.name.toLowerCase()===x.name.toLowerCase()&&y.day===x.day&&y.sets.some(z=>z.completed))
- if(y)return y.sets
+ const result=[],norm=v=>String(v).trim().toLowerCase()
+ for(const [id,{data:w}] of sessions()){
+ if(!w.done||id===S.active||w.date>current().date)continue
+ const y=w.list.find(y=>norm(y.name)===norm(x.name)&&norm(y.day)===norm(x.day))
+ y?.sets.forEach((z,j)=>{
+ if(!result[j]&&z.completed&&(String(z.weight??'')||String(z.reps??'')))result[j]=z
+ })
  }
- return []
+ return result
 }
+function displayDate(iso){
+ const date=new Date(iso+'T00:00:00Z')
+ if(!Number.isFinite(+date))return 'Date unavailable'
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'}).formatToParts(date)
+ const d=Object.fromEntries(parts.map(p=>[p.type,p.value]))
+ return d.weekday+', '+d.month+' '+d.day+' '+d.year
+}
+function resultRow(x){
+ const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg <i>×</i> ${html(String(z.reps??'')||'—')} reps</span>`:'').join('')
+ return `<div class="resultRow"><strong>${html(x.name)}</strong>${chips||'<small>No completed sets</small>'}</div>`
+}
+function dayHead(name,n,total,done=0,date=''){
+ const percent=total?Math.round(done*100/total):0
+ return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">Last · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="width:${percent}%" ${current()?'id=bar':''}></div></div></summary>`
+}
+let dayOpen=true
 function work(){
  const w=current()
- if(!w)return '<h2>Start a workout</h2><p>'+today()+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>'<article><div class=row><h3>'+html(d)+'</h3><button class=on onclick="start('+i+')">Start →</button></div><p>'+plan().filter(x=>x.day===d).map(x=>html(x.name)).join(' · ')+'</p></article>').join('')||'<button class=on onclick="go(2)">Create or import split</button>')
- return `<div class=row><h3>${html([...new Set(w.list.map(x=>x.day))].join(' / '))}</h3><button class=on onclick="finish()">Finish workout</button></div>
- <p id=summary></p><progress id=bar max=1></progress>
- <details><summary>${html(w.date)} · Date & notes</summary><input type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw()"><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>`+
+ if(!w&&!plan().length)return '<h2>Workouts</h2><p>No split loaded.</p><button class="on" onclick="go(3)">Import split in Settings</button>'
+ if(!w)return '<h2>Workouts</h2><p>Today · '+displayDate(today())+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>{
+ const list=plan().filter(x=>x.day===d)
+ const last=sessions().find(([,v])=>v.data.done&&v.data.list.some(x=>x.day===d))
+ const saved=last?.[1].data
+ const entries=saved?.list.filter(x=>x.day===d)||[]
+ const sets=entries.flatMap(x=>x.sets)
+ const total=saved?sets.length:list.reduce((n,x)=>n+x.n,0)
+ const completed=sets.filter(z=>z.completed).length
+ return `<details class="day-card">${dayHead(d,list.length,total,completed,saved?.date)}<div class="day-body">
+ ${saved?entries.map(resultRow).join(''):list.map(x=>'<p>'+html(x.name)+' · '+x.n+' sets</p>').join('')}
+ <div class="row">${saved?`<button class="on" onclick="resume('${last[0]}')">Continue saved workout →</button><button onclick="newSession(${i})">New session · 0%</button>`:`<button class="on" onclick="start(${i})">Start workout →</button>`}</div></div></details>`
+ }).join('')||'<button class=on onclick="go(3)">Import split in Settings</button>')
+ return `<details class="day-card" ${dayOpen?'open':''} ontoggle="if(this.isConnected)dayOpen=this.open">${dayHead([...new Set(w.list.map(x=>x.day))].join(' / '),w.list.length,0)}<div class="day-body">`+
  w.list.map((x,i)=>{
  const prev=previous(x)
- return `<article><div class=row><h3>${html(x.name)}</h3><button onclick="change(${i},-1)">+ Set</button></div>
- <div class=set><span>#</span><span>Previous</span><span>kg</span><span>Reps</span><span>Done</span></div>`+
- x.sets.map((s,j)=>`<div class=set><span>${j+1}</span><span>${prev[j]?.completed?html(prev[j].weight||'–')+' × '+html(prev[j].reps||'–'):'—'}</span>
- ${['weight','reps'].map(k=>`<input aria-label="${k} ${j+1}" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(s[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)">`).join('')}
- <button aria-label="Complete set ${j+1}" class="${s.completed?'on':''}" onclick="update(${i},${j},'completed',this)">✓</button><button aria-label="Remove set" onclick="change(${i},${j})">−</button></div>`).join('')+'</article>'
- }).join('')+'<div class=row><button onclick="csv(current())">Export CSV</button><button onclick="reset()">Reset</button><button class=warn onclick="discard()">Discard</button></div>'
+ return `<details class="exercise-card" data-ex="${i}" ${(openEx[i]??i===0)?'open':''}><summary class="exercise-top"><div><div class="exercise-title-row"><span class="exercise-chevron"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span>${html(x.name)}</span><span class="pill" id="count${i}"></span></div><small id="detail${i}"></small></div></summary>
+ <div class="exercise-body"><button class="mini-btn" aria-label="Add set" onclick="adjustSets(${i},-1)">+</button>
+ <div class="set-grid">`+
+ x.sets.map((z,j)=>`<div class="set-row"><span class="set-num">#${j+1}</span><input type="checkbox" class="check" aria-label="Complete set ${j+1}" ${z.completed?'checked':''} onchange="update(${i},${j},'completed',this)">
+ ${['reps','weight'].map(k=>`<label><span class="label">${k==='reps'?'Reps':'Weight'}</span><input aria-label="${k} ${j+1}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
+ <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button></div>`).join('')+'</div></div></details>'
+ }).join('')+`</div></details><div class="sessiontools"><p id="summary"></p><button class="on" onclick="finishWorkout(this)">Finish workout</button></div>
+ <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>
+ <div class=row><button onclick="reset()">Reset</button>${w.done?'':'<button class=warn onclick="discard()">Discard</button>'}</div>`
 }
-function start(i){
+function newSession(i){
+ if(!current()&&confirm('Start a separate workout with unchecked sets? Your saved workout stays in History.'))start(i)
+}
+function start(i){dayOpen=true;
+ openEx={}
  day=[...new Set(plan().map(x=>x.day))][i]
  const list=plan().filter(x=>x.day===day).map(x=>({...x,sets:Array.from({length:x.n},blank)}))
  put(S.active='w-'+uid(),{list,date:today(),time:Date.now(),note:'',done:false})
- for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{if(p[j]?.completed)Object.assign(s,p[j],{completed:false})})}
+ for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{for(const k of ['weight','reps']){
+ const t=x.targets?.[k]||[]
+ s[k]=(t.length===1?t[0]:t[j])||String(p[j]?.[k]??'')
+ }})}
  save();draw()
 }
 function touch(){put(S.active,current());save();if($('bar'))stats()}
+function validSetValue(k,v){
+ return k==='reps'?/^\d{0,3}$/.test(v):/^(?:\d{1,3}(?:\.\d{0,2})?|\.\d{1,2})?$/.test(v)
+}
+function validatePaste(e,k){
+ const b=e.target
+ const v=b.value.slice(0,b.selectionStart)+e.clipboardData.getData('text')+b.value.slice(b.selectionEnd)
+ if(!validSetValue(k,v.replace(',','.')))e.preventDefault()
+}
 function update(i,j,k,b){
  let s=current().list[i].sets[j]
- if(k==='completed')b.classList.toggle('on',s.completed=!s.completed)
- else {let v=b.value.replace(',','.');if(!(k==='weight'?/^(?:\d+\.?\d*|\.\d+)?$/:/^\d*$/).test(v)){b.value=s[k];return}b.value=s[k]=v}
+ if(k==='completed')s.completed=b.checked
+ else {let v=b.value.replace(',','.');if(!validSetValue(k,v)){b.value=s[k];return}b.value=s[k]=v}
+
  touch()
 }
-function change(i,j){
- let a=current().list[i].sets
- if(j<0)a.push({...a.at(-1),completed:false})
- else if(a.length>1&&confirm('Remove set?'))a.splice(j,1)
+let removed=[],undoTimer
+function clearUndo(){
+ removed=[];clearTimeout(undoTimer);$('undoSet').hidden=true
+}
+function refreshSets(i){
+ document.querySelectorAll('details[data-ex]').forEach(el=>openEx[el.dataset.ex]=el.open)
+ dayOpen=true;openEx[i]=true
+ const notes=$('notes')?.open
  touch();draw()
+ if(notes)$('notes').open=true
 }
-function finish(){let w=current();if(!confirm('Finish and save? Only checked sets count toward volume.'))return;w.done=true;touch();S.active='';save();go(1)}
-function reset(){if(confirm('Clear current sets and note?')){current().list.forEach(x=>x.sets=x.sets.map(blank));current().note='';touch();draw()}}
-function discard(){if(confirm('Discard this workout on all synced devices?')){put(S.active,{deleted:true});S.active='';save();draw()}}
-function resume(k){if(current()&&S.active!==k)return alert('Finish your open workout first.');S.active=k;current().done=false;put(k,current());save();go(0)}
-function historyView(){return '<div class=row><h3>Workout history</h3><button onclick="csv()">Export all</button></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${html(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}</summary><p>${html(w.note)}</p>${w.list.map(x=>'<p>'+html(x.name)+' · '+x.sets.filter(s=>s.completed).map(s=>html(s.weight||'–')+' × '+html(s.reps||'–')).join(', ')+'</p>').join('')}<button onclick="resume('${k}')">Open</button> <button onclick="csv(rec()['${k}'].data)">CSV</button></details>`).join('')||'<p>No workouts yet.</p>')}
-function edit(){
- return '<h2>Training split</h2><p>Changes apply to future workouts. Tap an exercise to edit.</p>'+plan().map((x,i)=>`<article class=row><button class=fill onclick="modify(${i})">${html(x.day)} · ${html(x.name)} × ${x.n}</button><button onclick="move(${i},-1)">↑</button><button onclick="move(${i},1)">↓</button><button class=warn onclick="removeEx(${i})">×</button></article>`).join('')+`<button class=on onclick="modify(-1)">+ Exercise</button> <button onclick="download('split.csv',table([['day','exercise','target_sets'],...plan().map(x=>[x.day,x.name,x.n])]))">Export split</button>
- <details><summary>Import split CSV</summary><textarea id=raw placeholder="day,exercise,target_sets&#10;Push,Bench Press,4"></textarea><input type=file accept=".csv" onchange="this.files[0].text().then(t=>$('raw').value=t)"><button onclick="build()">Replace split</button></details>`
+function adjustSets(i,j){
+ const a=current()?.list[i]?.sets
+ if(!a)return
+ if(j<0)a.push({...blank(),...a.at(-1),completed:false})
+ else{
+   if(!a[j])return
+   removed.push({id:S.active,i,j,set:a.splice(j,1)[0],a})
+   showUndo()
+ }
+ refreshSets(i)
 }
-function commit(list){put('plan',{list});save();draw()}
-function modify(i){
- let a=plan(),x=a[i],d=prompt('Day',x?.day||a.at(-1)?.day||'Push')?.trim()
- if(!d)return
- let name=prompt('Exercise',x?.name||'')?.trim()
- if(!name)return
- let n=+prompt('Sets',x?.n||3)
- if(Number.isInteger(n)&&n>0&&n<=100){a[i<0?a.length:i]={day:d,name,n};commit(a)}
+function showUndo(){
+ $('undoSet').hidden=false
+ $('undoLabel').textContent=removed.length===1?'Set removed':removed.length+' sets removed'
+ clearTimeout(undoTimer);undoTimer=setTimeout(clearUndo,10000)
 }
-function move(i,d){let a=plan();if(a[i+d]){[a[i],a[i+d]]=[a[i+d],a[i]];commit(a)}}
-function removeEx(i){if(confirm('Remove exercise from future workouts?'))commit(plan().filter((_,j)=>i!==j))}
+function undoRemoval(){
+ const r=removed.pop()
+ if(!r||r.id!==S.active||current()?.list[r.i]?.sets!==r.a)return clearUndo()
+ r.a.splice(r.j,0,r.set)
+ refreshSets(r.i)
+ if(removed.length)showUndo();else clearUndo()
+}
+function finishWorkout(button){
+ const id=S.active,w=current()
+ if(!w||button.disabled)return
+ button.disabled=true
+ const before=rec()[id]
+ const rollback=()=>{
+   rec()[id]=before;S.active=id;failed=true
+   button.disabled=false;msg('Save failed · retry Finish')
+ }
+ try{
+   put(id,{...w,done:true,time:Date.now()});S.active=''
+   const tx=save()
+   tx.addEventListener('abort',rollback)
+   tx.addEventListener('complete',()=>{
+     failed=false
+     if(!S.active){
+       openEx={};dayOpen=true;go(0)
+       $('app').insertAdjacentHTML('afterbegin','<p role="status" style="color:var(--accent)">Workout saved to History</p>')
+     }
+     if(S.url)sync()
+     else msg('Local only')
+   })
+ }catch(e){rollback();console.error(e)}
+}
+function reset(){if(confirm('Clear current sets and note?')){clearUndo();current().list.forEach(x=>x.sets=x.sets.map(blank));current().note='';touch();draw()}}
+function discard(){if(confirm('Discard this workout on all synced devices?')){clearUndo();put(S.active,{deleted:true});S.active='';save();draw()}}
+function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;save();go(0)}
+function historyView(){return '<div class=row><h3>Workout history</h3><button onclick="csv()">Export all</button></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}</summary><p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button> <button onclick="csv(rec()['${k}'].data)">CSV</button></details>`).join('')||'<p>No workouts yet.</p>')}
+function commit(list){put('plan',{list});save();go(0)}
 function build(){
- let a=[]
+ let a=[],columns=['day','exercise','target_sets','weight','reps'],row=0
  for(let line of $('raw').value.trim().split(/\r?\n/)){
  if(!line.trim())continue
- let [day,name,num,...extra]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"'))
- if(day.toLowerCase()==='day'&&name?.toLowerCase()==='exercise')continue
- let n=Number(num||1)
- if(!day||!name||extra.length||!Number.isInteger(n)||n<1||n>100)return alert('Expected day,exercise,target_sets')
- a.push({day,name,n})
+ row++;let cells=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"'))
+ const fail=()=>alert('Check CSV row '+row+'. Use day,exercise,target_sets,weight,reps. Supply one value or one per set separated by |.')
+ if(row===1&&cells[0].toLowerCase()==='day'&&cells[1]?.toLowerCase()==='exercise'){
+ const h=cells.map(v=>v.toLowerCase())
+ if(h.some(k=>!columns.includes(k))||new Set(h).size!==h.length)return fail()
+ columns=h;continue
  }
+ const [day,name]=cells,n=Number(cells[columns.indexOf('target_sets')]||1)
+ if(!day||!name||cells.length>columns.length||!Number.isInteger(n)||n<1||n>100)return fail()
+ const targets={}
+ for(const k of ['weight','reps']){
+ const raw=cells[columns.indexOf(k)]||''
+ const vals=raw.split('|').map(v=>v.trim())
+ if((vals.length!==1&&vals.length!==n)||vals.some(v=>!validSetValue(k,v)))return fail()
+ targets[k]=vals
+ }
+ a.push({day,name,n,targets})
+ }
+ if(!a.length)return alert('No exercises found.')
  if(a.length&&(!plan().length||confirm('Replace plan? History stays intact.')))commit(a)
 }
 function table(a){return a.map(row=>row.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')}
@@ -189,7 +626,8 @@ function csv(w){download((w?.date||'history')+'.csv',table([['date','day','exerc
 function settings(){return `<h2>Google Sheets</h2><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
 <label>Web app URL<input id=url value="${html(S.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label>Private sync key<input id=key type=password autocomplete=off value="${html(S.key)}"></label>
 <p><button class=on onclick="connect()">Connect & sync</button> <button onclick="disconnect()">Disconnect</button></p>
-<details open><summary>Data</summary><p>JSON includes your plan and sessions, excluding sync credentials.</p><button onclick="download('splitlog.json',JSON.stringify(rec()))">Save backup</button><p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details>`}
+<details><summary>Import split CSV</summary><p>Optional weight (kg) and reps apply to new workouts. Use one number or separate sets with |. Blank values use your last completed set at that position.</p><textarea id=raw placeholder="day,exercise,target_sets,weight,reps&#10;Push,Bench Press,3,60|65|70,10|8|6"></textarea><input type=file accept=".csv" onchange="this.files[0]?.text().then(t=>$('raw').value=t)"><button onclick="build()">Replace split</button></details>
+ <details><summary>Data & backups</summary><p>JSON includes your plan and sessions, excluding sync credentials.</p><button onclick="download('splitlog.json',JSON.stringify(rec()))">Save backup</button><p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details>`}
 async function restore(f){
  if(!f||S.url)return alert('Disconnect first')
  try{
@@ -208,12 +646,12 @@ function connect(){
  S.url=u;S.key=k;save();sync()
 }
 async function sync(){
- if(failed)return
+ if(!S||failed)return
  if(!S.url)return msg('Local only')
  if(busy){clearTimeout(timer);timer=setTimeout(sync,3500);return}
  clearTimeout(timer);busy=true
  let url=S.url,key=S.key,changes={},known={}
- for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=structuredClone(v)}
+ for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=JSON.parse(JSON.stringify(v))}
  msg('Syncing…')
  try{
  let res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:AbortSignal.timeout(30000)})
@@ -228,7 +666,7 @@ async function sync(){
  if(confirm('Both devices changed '+(k==='plan'?'the split':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
  }else if(v?.dirty){v.rev=rev;v.dirty=JSON.stringify(v.data)!==JSON.stringify(changes[k].data);continue}
  rec()[k]={rev,data,dirty:false};changed=true
- if(k===S.active&&(data.done||data.deleted))S.active=''
+ if(k===S.active&&(data.deleted||(data.done&&!v?.data.done)))S.active=''
  }
  save();clearTimeout(timer)
  if(changed&&page!==3)draw()
