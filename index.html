@@ -373,7 +373,15 @@ html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .datePick:focus-within{outline:2px solid var(--accent)}
 .datePick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 </style>
-<header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
+<details open id="diag"><summary>SplitLog · iPhone diagnostics 1</summary><pre style="white-space:pre-wrap" id="report">Waiting for JavaScript…</pre></details>
+<script>
+var stage='Script startup',report=document.getElementById('report')
+function logStep(t){report.textContent+='\n'+t}
+function issue(e){logStep(stage+' — '+(e?.name||'Error')+' '+String(e?.message||'').replace(/https?:\/\/\S+|[A-Za-z0-9_-]{32,}/g,'[hidden]').slice(0,110))}
+report.textContent=location.protocol+' · '+(navigator.standalone?'Home Screen':'browser')+' · '+(navigator.onLine?'online':'offline')
+window.addEventListener('error',e=>issue(e.error||e))
+window.addEventListener('unhandledrejection',e=>issue(e.reason))
+</script><header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
 <script>
 'use strict'
@@ -390,21 +398,21 @@ function msg(t){$('status').textContent=t}
 function save(){
  version++
  const o=store('readwrite')
- o.transaction.onabort=()=>{failed=true;msg('Save failed! Back up now')}
- o.put({key:'split-v2',value:S})
+ o.transaction.onabort=()=>{logStep('Write failed · '+o.transaction.error?.name);failed=true;msg('Save failed! Back up now')}
+ o.transaction.oncomplete=()=>{if(!report.textContent.includes('Local save OK'))logStep('Local save OK')};o.put({key:'split-v2',value:S})
  if(!failed)msg(S.url?'Sync pending':'Local only')
  clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
  return o.transaction
 }
 async function init(){
- const op=indexedDB.open('SplitLogIndexedDB')
+ stage='Open IndexedDB';logStep(stage);const op=indexedDB.open('SplitLogIndexedDB')
  op.onupgradeneeded=()=>op.result.createObjectStore('meta',{keyPath:'key'})
  db=await request(op)
- S=(await request(store().get('split-v2')))?.value
+ stage='Read local data';logStep(stage);S=(await request(store().get('split-v2')))?.value
  if(!S){
  S={r:{},active:'',url:'',key:''}
  const read=n=>db.objectStoreNames.contains(n)?request(db.transaction(n).objectStore(n).getAll()):[]
- const old=await read('exercises'), hist=await read('history'), m=(await request(store().get('app')))?.value||{}
+ stage='Import legacy data';logStep(stage);const old=await read('exercises'), hist=await read('history'), m=(await request(store().get('app')))?.value||{}
  old.sort((a,b)=>a.day_order-b.day_order||a.order-b.order)
  if(old.length)put('plan',{list:old.map(x=>({day:x.day,name:x.name,n:x.sets.length}))})
  for(const h of hist){
@@ -419,7 +427,7 @@ async function init(){
  if(m.sessionNote||old.some(x=>x.sets.some(s=>s.completed||s.reps||s.weight)))put(S.active='w-'+uid(),{date:m.workoutDate||today(),time:Date.now(),note:m.sessionNote||'',list:old,done:false})
  save()
  }
- draw();sync()
+ stage='Render workout';logStep(stage);draw();logStep("App loaded · "+(S.url?"Sync configured":"Local only"));sync()
 }
 function go(i){clearUndo();page=i;draw();window.scrollTo(0,0)}
 function navIcon(i){
@@ -654,8 +662,8 @@ async function sync(){
  for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=JSON.parse(JSON.stringify(v))}
  msg('Syncing…')
  try{
- let res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:AbortSignal.timeout(30000)})
- let out=await res.json()
+ stage='Google Sheets request';logStep(stage);let res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:AbortSignal.timeout(30000)})
+ stage='Read sync response';logStep(stage);let out=await res.json()
  if(S.url!==url||S.key!==key)return
  if(out.error)throw Error(out.error)
  let changed=false
@@ -671,11 +679,11 @@ async function sync(){
  save();clearTimeout(timer)
  if(changed&&page!==3)draw()
  if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
- else msg('✓ Synced')
- }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
+ else logStep('Sync complete'),msg('✓ Synced')
+ }catch(e){issue(e);msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
  finally{busy=false}
 }
 window.addEventListener('online',sync)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
-init().catch(e=>{msg('Storage unavailable');console.error(e)})
+init().catch(e=>{issue(e);msg('Storage unavailable');console.error(e)})
 </script></html>
