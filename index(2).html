@@ -1,0 +1,197 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><title>SplitLog</title>
+<style>
+*{box-sizing:border-box;min-width:0}body{margin:auto;max-width:680px;padding:20px 13px 70px;background:#0b0e12;color:#f4f6fa;font:16px system-ui;color-scheme:dark}header,.row,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:24px}b{font-size:27px;letter-spacing:-1.4px}em,small{color:#afff49;font-style:normal}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #31383e;background:#20252b;border-radius:11px;padding:10px}button,summary{cursor:pointer;font-size:14px;font-weight:650}button:active{opacity:.65}.on{background:#b0ff49;color:#111707;border-color:transparent}nav{margin-bottom:22px}nav button{flex:1}article,details{padding:13px;background:#15191f;border:1px solid #282f36;border-radius:16px;margin:11px 0}h2{letter-spacing:-.7px;margin:15px 0 6px}h3{margin:0;flex:1;overflow-wrap:anywhere;font-size:17px}p,summary,.set{color:#a3aeba;font-size:13px}summary{padding:5px}input,textarea,select{width:100%;background:#0e1217}input:focus{outline:1px solid #afff49}.set{display:grid;grid-template-columns:19px 1.35fr 1fr 1fr 36px 28px;gap:5px;text-align:center;align-items:center;margin-top:9px}.set input,.set button{padding:9px 1px;text-align:center;color:white}.set input{font-size:16px}.set .on{color:black}.set span{overflow-wrap:anywhere}.fill{flex:1}.warn{color:#ff9c93}progress{width:100%;accent-color:#afff49;height:8px}#status{font-size:12px;color:#bbcad1}textarea{min-height:130px}button{touch-action:manipulation}
+</style>
+<header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
+<nav id=tabs></nav><main id=app></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const uid=()=>crypto.randomUUID(), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+let db,S,page=0,day='',busy=false,timer,version=0,failed=false
+const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
+const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
+const blank=()=>({reps:'',weight:'',completed:false})
+function put(k,data){rec()[k]={rev:rec()[k]?.rev||0,data,dirty:true}}
+function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function store(mode='readonly'){return db.transaction('meta',mode).objectStore('meta')}
+function msg(t){$('status').textContent=t}
+function save(){
+ version++
+ const o=store('readwrite')
+ o.transaction.onabort=()=>{failed=true;msg('Save failed! Back up now')}
+ o.put({key:'split-v2',value:S})
+ if(!failed)msg(S.url?'Sync pending':'Local only')
+ clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
+}
+async function init(){
+ const op=indexedDB.open('SplitLogIndexedDB')
+ op.onupgradeneeded=()=>op.result.createObjectStore('meta',{keyPath:'key'})
+ db=await request(op)
+ S=(await request(store().get('split-v2')))?.value
+ if(!S){
+ S={r:{},active:'',url:'',key:''}
+ const read=n=>db.objectStoreNames.contains(n)?request(db.transaction(n).objectStore(n).getAll()):[]
+ const old=await read('exercises'), hist=await read('history'), m=(await request(store().get('app')))?.value||{}
+ old.sort((a,b)=>a.day_order-b.day_order||a.order-b.order)
+ if(old.length)put('plan',{list:old.map(x=>({day:x.day,name:x.name,n:x.sets.length}))})
+ for(const h of hist){
+ let list=[]
+ for(const r of h.data||[]){
+ let ex=list.at(-1)
+ if(!ex||ex.name!==r.exercise||ex.day!==r.day||+r.set_number===1)list.push(ex={name:r.exercise,day:r.day,sets:[]})
+ ex.sets.push({reps:r.reps,weight:r.weight,completed:r.completed})
+ }
+ put('w-'+uid(),{date:h.date||today(),time:Date.parse(h.exported_at)||0,note:h.data?.[0]?.note||'',list,done:true})
+ }
+ if(m.sessionNote||old.some(x=>x.sets.some(s=>s.completed||s.reps||s.weight)))put(S.active='w-'+uid(),{date:m.workoutDate||today(),time:Date.now(),note:m.sessionNote||'',list:old,done:false})
+ save()
+ }
+ draw();sync()
+}
+function go(i){page=i;draw()}
+function draw(){
+ $('tabs').innerHTML=['Workout','History','Split','Settings'].map((n,i)=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+n+'</button>').join('')
+ $('app').innerHTML=[work,historyView,edit,settings][page]()
+ if(!page&&current())stats()
+}
+function stats(){
+ let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
+ $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+done.reduce((n,s)=>n+s.reps*s.weight,0).toLocaleString()+' kg volume'
+ $('bar').value=done.length/Math.max(1,all.length)
+}
+function previous(x){
+ for(let [k,{data:w}] of sessions()){
+ if(!w.done||k===S.active||w.date>current().date)continue
+ let y=w.list.find(y=>y.name.toLowerCase()===x.name.toLowerCase()&&y.day===x.day&&y.sets.some(z=>z.completed))
+ if(y)return y.sets
+ }
+ return []
+}
+function work(){
+ const w=current()
+ if(!w)return '<h2>Start a workout</h2><p>'+today()+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>'<article><div class=row><h3>'+html(d)+'</h3><button class=on onclick="start('+i+')">Start →</button></div><p>'+plan().filter(x=>x.day===d).map(x=>html(x.name)).join(' · ')+'</p></article>').join('')||'<button class=on onclick="go(2)">Create or import split</button>')
+ return `<div class=row><h3>${html([...new Set(w.list.map(x=>x.day))].join(' / '))}</h3><button class=on onclick="finish()">Finish workout</button></div>
+ <p id=summary></p><progress id=bar max=1></progress>
+ <details><summary>${html(w.date)} · Date & notes</summary><input type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw()"><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>`+
+ w.list.map((x,i)=>{
+ const prev=previous(x)
+ return `<article><div class=row><h3>${html(x.name)}</h3><button onclick="change(${i},-1)">+ Set</button></div>
+ <div class=set><span>#</span><span>Last kg × reps</span><span>kg</span><span>Reps</span><span>Done</span></div>`+
+ x.sets.map((s,j)=>`<div class=set><span>${j+1}</span><span>${prev[j]?.completed?html(prev[j].weight||'–')+' × '+html(prev[j].reps||'–'):'—'}</span>
+ ${['weight','reps'].map(k=>`<input aria-label="${k} ${j+1}" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(s[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)">`).join('')}
+ <button aria-label="Complete set ${j+1}" class="${s.completed?'on':''}" onclick="update(${i},${j},'completed',this)">✓</button><button aria-label="Remove set" onclick="change(${i},${j})">−</button></div>`).join('')+'</article>'
+ }).join('')+'<div class=row><button onclick="csv(current())">Export CSV</button><button onclick="reset()">Reset</button><button class=warn onclick="discard()">Discard</button></div>'
+}
+function start(i){
+ day=[...new Set(plan().map(x=>x.day))][i]
+ const list=plan().filter(x=>x.day===day).map(x=>({...x,sets:Array.from({length:x.n},blank)}))
+ put(S.active='w-'+uid(),{list,date:today(),time:Date.now(),note:'',done:false})
+ for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{if(p[j]?.completed)Object.assign(s,p[j],{completed:false})})}
+ save();draw()
+}
+function touch(){put(S.active,current());save();if($('bar'))stats()}
+function update(i,j,k,b){
+ let s=current().list[i].sets[j]
+ if(k==='completed')b.classList.toggle('on',s.completed=!s.completed)
+ else {let v=b.value.replace(',','.');if(!(k==='weight'?/^(?:\d+\.?\d*|\.\d+)?$/:/^\d*$/).test(v)){b.value=s[k];return}b.value=s[k]=v}
+ touch()
+}
+function change(i,j){
+ let a=current().list[i].sets
+ if(j<0)a.push({...a.at(-1),completed:false})
+ else if(a.length>1&&confirm('Remove set?'))a.splice(j,1)
+ touch();draw()
+}
+function finish(){let w=current();if(!confirm('Finish and save? Only checked sets count toward volume.'))return;w.done=true;touch();S.active='';save();go(1)}
+function reset(){if(confirm('Clear current sets and note?')){current().list.forEach(x=>x.sets=x.sets.map(blank));current().note='';touch();draw()}}
+function discard(){if(confirm('Discard this workout on all synced devices?')){put(S.active,{deleted:true});S.active='';save();draw()}}
+function resume(k){if(current()&&S.active!==k)return alert('Finish your open workout first.');S.active=k;current().done=false;put(k,current());save();go(0)}
+function historyView(){return '<div class=row><h3>Workout history</h3><button onclick="csv()">Export all</button></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${html(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}</summary><p>${html(w.note)}</p>${w.list.map(x=>'<p>'+html(x.name)+' · '+x.sets.filter(s=>s.completed).map(s=>html(s.weight||'–')+' × '+html(s.reps||'–')).join(', ')+'</p>').join('')}<button onclick="resume('${k}')">Open</button> <button onclick="csv(rec()['${k}'].data)">CSV</button></details>`).join('')||'<p>No workouts yet.</p>')}
+function edit(){
+ return '<h2>Training split</h2><p>Changes apply to future workouts. Tap an exercise to edit.</p>'+plan().map((x,i)=>`<article class=row><button class=fill onclick="modify(${i})">${html(x.day)} · ${html(x.name)} × ${x.n}</button><button onclick="move(${i},-1)">↑</button><button onclick="move(${i},1)">↓</button><button class=warn onclick="removeEx(${i})">×</button></article>`).join('')+`<button class=on onclick="modify(-1)">+ Exercise</button> <button onclick="download('split.csv',table([['day','exercise','target_sets'],...plan().map(x=>[x.day,x.name,x.n])]))">Export split</button>
+ <details><summary>Import split CSV</summary><textarea id=raw placeholder="day,exercise,target_sets&#10;Push,Bench Press,4"></textarea><input type=file accept=".csv" onchange="this.files[0].text().then(t=>$('raw').value=t)"><button onclick="build()">Replace split</button></details>`
+}
+function commit(list){put('plan',{list});save();draw()}
+function modify(i){
+ let a=plan(),x=a[i],d=prompt('Day',x?.day||a.at(-1)?.day||'Push')?.trim()
+ if(!d)return
+ let name=prompt('Exercise',x?.name||'')?.trim()
+ if(!name)return
+ let n=+prompt('Sets',x?.n||3)
+ if(Number.isInteger(n)&&n>0&&n<=100){a[i<0?a.length:i]={day:d,name,n};commit(a)}
+}
+function move(i,d){let a=plan();if(a[i+d]){[a[i],a[i+d]]=[a[i+d],a[i]];commit(a)}}
+function removeEx(i){if(confirm('Remove exercise from future workouts?'))commit(plan().filter((_,j)=>i!==j))}
+function build(){
+ let a=[]
+ for(let line of $('raw').value.trim().split(/\r?\n/)){
+ if(!line.trim())continue
+ let [day,name,num,...extra]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"'))
+ if(day.toLowerCase()==='day'&&name?.toLowerCase()==='exercise')continue
+ let n=Number(num||1)
+ if(!day||!name||extra.length||!Number.isInteger(n)||n<1||n>100)return alert('Expected day,exercise,target_sets')
+ a.push({day,name,n})
+ }
+ if(a.length&&(!plan().length||confirm('Replace plan? History stays intact.')))commit(a)
+}
+function table(a){return a.map(row=>row.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')}
+function download(name,text){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function csv(w){download((w?.date||'history')+'.csv',table([['date','day','exercise','set_number','reps','weight','completed','note'],...(w?[w]:sessions().map(x=>x[1].data)).flatMap(v=>v.list.flatMap(x=>x.sets.map((s,i)=>[v.date,x.day,x.name,i+1,s.reps,s.weight,s.completed,v.note])))]))}
+function settings(){return `<h2>Google Sheets</h2><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
+<label>Web app URL<input id=url value="${html(S.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label>Private sync key<input id=key type=password autocomplete=off value="${html(S.key)}"></label>
+<p><button class=on onclick="connect()">Connect & sync</button> <button onclick="disconnect()">Disconnect</button></p>
+<details open><summary>Data</summary><p>JSON includes your plan and sessions, excluding sync credentials.</p><button onclick="download('splitlog.json',JSON.stringify(rec()))">Save backup</button><p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details>`}
+async function restore(f){
+ if(!f||S.url)return alert('Disconnect first')
+ try{
+ let r=JSON.parse(await f.text())
+ for(let [k,v] of Object.entries(r)){
+ if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k)||(!v.data.deleted&&!Array.isArray(v.data.list)))throw Error()
+ }
+ if(confirm('Replace local records with this backup?')){S.r=r;S.active='';for(let v of Object.values(r)){v.rev=0;v.dirty=true}save();go(1)}
+ }catch{alert('Invalid backup')}
+}
+function disconnect(){S.url=S.key='';save();draw()}
+function connect(){
+ let u=$('url').value.trim(),k=$('key').value.trim()
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)||!k)return alert('Enter the /exec URL and key.')
+ if(u!==S.url)for(let v of Object.values(rec())){v.rev=0;v.dirty=true}
+ S.url=u;S.key=k;save();sync()
+}
+async function sync(){
+ if(failed)return
+ if(!S.url)return msg('Local only')
+ if(busy){clearTimeout(timer);timer=setTimeout(sync,3500);return}
+ clearTimeout(timer);busy=true
+ let url=S.url,key=S.key,changes={},known={}
+ for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=structuredClone(v)}
+ msg('Syncing…')
+ try{
+ let res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:AbortSignal.timeout(30000)})
+ let out=await res.json()
+ if(S.url!==url||S.key!==key)return
+ if(out.error)throw Error(out.error)
+ let changed=false
+ for(let [k,rev,data] of out.records){
+ if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k))throw Error()
+ let v=rec()[k]
+ if(v?.dirty&&(!changes[k]||out.conflicts.includes(k))){
+ if(confirm('Both devices changed '+(k==='plan'?'the split':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
+ }else if(v?.dirty){v.rev=rev;v.dirty=JSON.stringify(v.data)!==JSON.stringify(changes[k].data);continue}
+ rec()[k]={rev,data,dirty:false};changed=true
+ if(k===S.active&&(data.done||data.deleted))S.active=''
+ }
+ save();clearTimeout(timer)
+ if(changed&&page!==3)draw()
+ if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
+ else msg('✓ Synced')
+ }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
+ finally{busy=false}
+}
+window.addEventListener('online',sync)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
+init().catch(e=>{msg('Storage unavailable');console.error(e)})
+</script></html>
