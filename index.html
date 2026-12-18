@@ -384,8 +384,9 @@ html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
  body{background:transparent;min-height:100svh;isolation:isolate}
  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 10% 0%,rgba(163,255,18,.15),transparent 30rem),radial-gradient(circle at 90% 10%,rgba(88,214,255,.12),transparent 28rem),#0b0d12}
  header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
- #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 9px max(8px,env(safe-area-inset-bottom,0px));background:#17191b}
- #tabs button{display:grid;place-content:center;justify-items:center;grid-template-rows:21px 14px;gap:5px;line-height:14px;height:56px;padding:0}
+ #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:7px 10px max(7px,calc(env(safe-area-inset-bottom,0px) - var(--dock-gap,0px)));background:#17191b;bottom:calc(-1 * var(--dock-shift,0px));backdrop-filter:none}
+ #tabs::after{content:"";position:absolute;left:0;right:0;top:calc(100% - 1px);height:110px;background:#17191b;pointer-events:none}
+ #tabs button{display:grid;place-content:center;justify-items:center;grid-template-rows:21px 14px;gap:5px;line-height:14px;height:52px;padding:0}
  #tabs svg{display:block}
  #app{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 }
@@ -694,5 +695,16 @@ async function sync(){
 }
 window.addEventListener('online',sync)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
+function alignDock(){
+ const dock=document.getElementById('tabs')
+ if(!navigator.standalone || innerWidth>=innerHeight || Math.abs(screen.width-innerWidth)>3)return
+ const gap=Math.round(screen.height-innerHeight)
+ if(gap<0||gap>60)return
+ dock.style.setProperty('--dock-gap',gap+'px')
+ dock.style.setProperty('--dock-shift',Math.max(0,gap-34)+'px')
+}
+alignDock()
+window.addEventListener('pageshow',alignDock)
+window.addEventListener('resize',alignDock)
 init().catch(e=>{msg('Storage unavailable');console.error(e)})
 </script></html>
