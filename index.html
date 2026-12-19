@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><title>SplitLog</title>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><title>SplitLog</title>
 <link rel="apple-touch-icon" href="./ASDSADASDASDDAS.png">
 <link rel="icon" type="image/png" href="./ASDSADASDASDDAS.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -390,13 +390,29 @@ html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
  #tabs svg{display:block}
  #app{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 }
-</style>
+/* iOS safe-area and keyboard layout overrides */
+html{background:#0b0d12;-webkit-text-size-adjust:100%;scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+body{min-height:100vh;min-height:100dvh;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:0}
+header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
+#tabs{position:fixed;bottom:0;left:0;right:0;transform:none;margin:auto;width:100%;max-width:940px;padding:7px max(10px,env(safe-area-inset-right,0px)) calc(7px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));background:#17191b;-webkit-backdrop-filter:none;backdrop-filter:none}
+#tabs::after{display:none}
+#tabs button{min-height:48px;touch-action:manipulation}
+#app{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+html.keyboard #tabs{visibility:hidden;pointer-events:none}
+html.keyboard #app{padding-bottom:24px}
+input,textarea,select{font-size:16px!important}
+.set-row .mini-btn{min-height:44px}
+.set-row input.check{width:30px;height:30px}
+@media(max-width:600px){.set-row{grid-template-columns:20px 32px minmax(0,1fr) minmax(0,1fr) 36px}}
+#undoSet{max-width:calc(100% - 24px);white-space:normal}
+html.keyboard #undoSet{visibility:hidden}
+</style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
 <script>
 'use strict'
 const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
-const uid=()=>crypto.randomUUID(), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
 const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
 const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
@@ -410,13 +426,15 @@ function save(){
  const o=store('readwrite')
  o.transaction.onabort=()=>{failed=true;msg('Save failed! Back up now')}
  o.put({key:'split-v2',value:S})
+ const savedVersion=version
+ o.transaction.addEventListener('complete',()=>{if(savedVersion===version)failed=false})
  if(!failed)msg(S.url?'Sync pending':'Local only')
  clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
  return o.transaction
 }
 async function init(){
  const op=indexedDB.open('SplitLogIndexedDB')
- op.onupgradeneeded=()=>op.result.createObjectStore('meta',{keyPath:'key'})
+ op.onupgradeneeded=()=>{if(!op.result.objectStoreNames.contains('meta'))op.result.createObjectStore('meta',{keyPath:'key'})}
  db=await request(op)
  S=(await request(store().get('split-v2')))?.value
  if(!S){
@@ -452,7 +470,7 @@ function draw(){
 }
 function stats(){
  let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
- $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+done.reduce((n,s)=>n+s.reps*s.weight,0).toLocaleString()+' kg volume'
+ $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+done.reduce((n,s)=>n+(Number(s.reps)*Number(s.weight)||0),0).toLocaleString()+' kg volume'
  const pct=Math.round(100*done.length/Math.max(1,all.length))
  $('bar').style.width=pct+'%'
  $('percent').textContent=pct+'%'
@@ -585,6 +603,7 @@ function undoRemoval(){
 function finishWorkout(button){
  const id=S.active,w=current()
  if(!w||button.disabled)return
+ clearUndo()
  button.disabled=true
  const before=rec()[id]
  const rollback=()=>{
@@ -638,7 +657,7 @@ function build(){
 }
 function table(a){return a.map(row=>row.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')}
 function download(name,text){
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ let a=document.createElement('a');const url=URL.createObjectURL(new Blob([text],{type:name.endsWith('.json')?'application/json':'text/csv;charset=utf-8'}));a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
 function csv(w){download((w?.date||'history')+'.csv',table([['date','day','exercise','set_number','reps','weight','completed','note'],...(w?[w]:sessions().map(x=>x[1].data)).flatMap(v=>v.list.flatMap(x=>x.sets.map((s,i)=>[v.date,x.day,x.name,i+1,s.reps,s.weight,s.completed,v.note])))]))}
 function settings(){return `<h2>Google Sheets</h2><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
@@ -664,7 +683,9 @@ function connect(){
  S.url=u;S.key=k;save();sync()
 }
 async function sync(){
- if(!S||failed)return
+ if(!S)return
+ if(failed){try{await new Promise((ok,no)=>{const tx=save();tx.addEventListener('complete',ok);tx.addEventListener('abort',no)})}catch{return}}
+ if(editing()){clearTimeout(timer);timer=setTimeout(sync,3500);return}
  if(!S.url)return msg('Local only')
  if(busy){clearTimeout(timer);timer=setTimeout(sync,3500);return}
  clearTimeout(timer);busy=true
@@ -672,10 +693,14 @@ async function sync(){
  for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=JSON.parse(JSON.stringify(v))}
  msg('Syncing…')
  try{
- let res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:AbortSignal.timeout(30000)})
- let out=await res.json()
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000)
+ let out;try{const res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);out=await res.json()}finally{clearTimeout(timeout)}
+
  if(S.url!==url||S.key!==key)return
  if(out.error)throw Error(out.error)
+ if(!Array.isArray(out.records)||!Array.isArray(out.conflicts))throw Error('Invalid sync response')
+ if(editing())await new Promise(resolve=>{const check=()=>editing()?setTimeout(check,250):resolve();check()})
+ if(S.url!==url||S.key!==key)return
  let changed=false
  for(let [k,rev,data] of out.records){
  if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k))throw Error()
@@ -695,16 +720,11 @@ async function sync(){
 }
 window.addEventListener('online',sync)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
-function alignDock(){
- const dock=document.getElementById('tabs')
- if(!navigator.standalone || innerWidth>=innerHeight || Math.abs(screen.width-innerWidth)>3)return
- const gap=Math.round(screen.height-innerHeight)
- if(gap<0||gap>60)return
- dock.style.setProperty('--dock-gap',gap+'px')
- dock.style.setProperty('--dock-shift',Math.max(0,gap-34)+'px')
-}
-alignDock()
-window.addEventListener('pageshow',alignDock)
-window.addEventListener('resize',alignDock)
+function editing(){return document.activeElement?.matches('input:not([type=checkbox]),textarea,select')}
+function keyboardLayout(){const vv=window.visualViewport;document.documentElement.classList.toggle('keyboard',!!(editing()&&vv&&window.innerHeight-vv.height>100))}
+window.visualViewport?.addEventListener('resize',keyboardLayout)
+window.addEventListener('resize',keyboardLayout)
+document.addEventListener('focusin',keyboardLayout)
+document.addEventListener('focusout',()=>setTimeout(keyboardLayout,100))
 init().catch(e=>{msg('Storage unavailable');console.error(e)})
-</script></html>
+</script></body></html>
