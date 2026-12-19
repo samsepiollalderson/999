@@ -396,6 +396,30 @@ input,textarea,select{font-size:16px!important}
 .set-row .mini-btn{min-height:44px}
 .set-row input.check{width:30px;height:30px}
 @media(max-width:600px){.set-row{grid-template-columns:20px 32px minmax(0,1fr) minmax(0,1fr) 36px}}
+
+#scale summary{color:var(--text)}
+#scale summary span{float:right;color:var(--accent);font-variant-numeric:tabular-nums}
+#scale .kgEntry,#scale label,.reading{display:flex;align-items:center;gap:10px}
+#scale .kgEntry{margin:16px 0 8px}
+#scale label{flex:1;margin:0;background:#090d1199;padding:0 12px;border:1px solid var(--line);border-radius:12px}
+#scale label:focus-within{border-color:var(--accent)}
+#scale input{font-size:21px;font-weight:700;outline:none;box-shadow:none;border:none;background:none;margin:0;padding:10px 0}
+#scale .kgEntry button{height:48px;padding-inline:20px}
+#scale details{margin:10px 0;padding:8px 0;background:none;border:none}
+#scale details summary{color:var(--accent2)}
+#rows{max-height:310px;overflow:auto}
+.reading{justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.reading strong{white-space:nowrap}
+.reading small{display:block;color:var(--muted);margin-top:4px}
+#plot svg{display:block;width:100%;max-width:550px}
+#notice{color:var(--accent);font-size:13px}
+#notice button{margin:4px 6px;padding:6px 12px}
+#sinceKg{margin:10px 0 0;color:var(--muted);font-size:13px}#sinceKg strong{color:var(--accent2);font-variant-numeric:tabular-nums}
+#sinceKg strong.up{color:var(--accent)}#sinceKg strong.down{color:#ff738b}
+#sinceKg strong{display:block;margin-top:3px;font-size:clamp(32px,8vw,42px);font-weight:850;line-height:1.12;letter-spacing:-1.2px}
+#refreshApp{width:100%;min-height:46px;margin-top:8px;color:var(--accent2)}
+#refreshApp:disabled{opacity:.65}
+#refreshInfo{font-size:12px;text-align:center;margin:7px 0}
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
@@ -405,7 +429,7 @@ const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
 const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
-const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
+const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!k.startsWith('w-scale-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
 const blank=()=>({reps:'',weight:'',completed:false})
 function put(k,data){rec()[k]={rev:rec()[k]?.rev||0,data,dirty:true}}
 function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
@@ -456,6 +480,7 @@ function draw(){
  $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
  $('app').innerHTML=[work,historyView,null,settings][page]()
  if(!page&&current())stats()
+ if(page===3)renderScale()
  document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
 }
 function stats(){
@@ -520,7 +545,7 @@ function work(){
  <div class="exercise-body"><button class="mini-btn" aria-label="Add set" onclick="adjustSets(${i},-1)">+</button>
  <div class="set-grid">`+
  x.sets.map((z,j)=>`<div class="set-row"><span class="set-num">#${j+1}</span><input type="checkbox" class="check" aria-label="Complete set ${j+1}" ${z.completed?'checked':''} onchange="update(${i},${j},'completed',this)">
- ${['reps','weight'].map(k=>`<label><span class="label">${k==='reps'?'Reps':'Weight'}</span><input aria-label="${k} ${j+1}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
+ ${['reps','weight'].map(k=>`<label><span class="label">${k==='reps'?'Reps':'Weight'}</span><input aria-label="${k} ${j+1}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'${k}')" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
  <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button></div>`).join('')+'</div></div></details>'
  }).join('')+`</div></details><div class="sessiontools"><p id="summary"></p><button class="on" onclick="finishWorkout(this)">Finish workout</button></div>
  <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>
@@ -543,6 +568,19 @@ function start(i){dayOpen=true;
 function touch(){put(S.active,current());save();if($('bar'))stats()}
 function validSetValue(k,v){
  return k==='reps'?/^\d{0,3}$/.test(v):/^(?:\d{1,3}(?:\.\d{0,2})?|\.\d{1,2})?$/.test(v)
+}
+function filterNumber(e,k){
+ if(!e.data||!e.inputType.startsWith('insert'))return
+ const b=e.target
+ const next=b.value.slice(0,b.selectionStart)+e.data+b.value.slice(b.selectionEnd)
+ if(!validSetValue(k,next.replace(',','.')))e.preventDefault()
+}
+function weighInput(b){
+ b.setCustomValidity('')
+ const v=b.value.replace(',','.')
+ if(!validSetValue('weight',v)){b.value=b.dataset.last||'';return}
+ b.dataset.last=v
+ if(b.value!==v)b.value=v
 }
 function validatePaste(e,k){
  const b=e.target
@@ -650,11 +688,105 @@ function download(name,text){
  let a=document.createElement('a');const url=URL.createObjectURL(new Blob([text],{type:name.endsWith('.json')?'application/json':'text/csv;charset=utf-8'}));a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
 function csv(w){download((w?.date||'history')+'.csv',table([['date','day','exercise','set_number','reps','weight','completed','note'],...(w?[w]:sessions().map(x=>x[1].data)).flatMap(v=>v.list.flatMap(x=>x.sets.map((s,i)=>[v.date,x.day,x.name,i+1,s.reps,s.weight,s.completed,v.note])))]))}
-function settings(){return `<h2>Google Sheets</h2><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
+const format=v=>v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2})
+let undoWeight='',writingKg=false
+function readings(){
+ return Object.entries(rec()).filter(([k,v])=>k.startsWith('w-scale-')&&!v.data.deleted&&Number.isFinite(v.data.kg)&&Number.isFinite(v.data.time)).map(([id,{data:d}])=>({id,kg:d.kg,t:new Date(d.time)})).sort((a,b)=>b.t-a.t||b.id.localeCompare(a.id))
+}
+function renderScale(){
+ const data=readings(),last=data.find(r=>r.id===undoWeight)
+ $('saveKg').disabled=writingKg
+ const delta=data.length>1?(Math.round(data[0].kg*100)-Math.round(data[1].kg*100))/100:null
+ $('sinceKg').innerHTML=delta===null?'':'Since last weigh-in<strong class="'+(delta>0?'up':delta<0?'down':'same')+'">'+(delta>0?'+':delta<0?'−':'')+format(Math.abs(delta))+' kg</strong>'
+ $('latestKg').textContent=data.length?format(data[0].kg)+' kg':''
+ $('notice').innerHTML=last?format(last.kg)+' kg saved <button onclick="undoKg()">Undo</button>':''
+ if($('plot').parentElement.open)plotWeights()
+
+ $('rows').innerHTML=data.map(({kg,t})=>'<div class="reading"><time>'+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).replace(/(\d), /,'$1 ')+'<small>'+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</small></time><strong>'+format(kg)+' kg</strong></div>').join('')
+ if(!data.length)$('rows').innerHTML='<p>No weigh-ins yet.</p>'
+}
+function plotWeights(){
+ const data=readings()
+ if(data.length<2){$('plot').innerHTML='<p>Two entries are needed to plot a line.</p>';return}
+ const a=data.slice().reverse(),values=a.map(r=>r.kg),lo=Math.floor(Math.min(...values)-.1),hi=Math.ceil(Math.max(...values)+.1)
+ const points=a.map(r=>[42+258*(r.t-a[0].t)/Math.max(1,a.at(-1).t-a[0].t),16+100*(hi-r.kg)/(hi-lo)])
+ $('plot').innerHTML='<svg viewBox="0 0 315 149" role="img" aria-label="Weight in kilograms over time">'+[hi,(lo+hi)/2,lo].map((n,i)=>'<path stroke="#ffffff21" d="M42 '+(16+i*50)+'h258"/><text x="36" text-anchor="end" y="'+(20+i*50)+'" font-size="10" fill="#adb7c1">'+n+'</text>').join('')+'<polyline fill="none" stroke="#a3ff12" stroke-width="2" points="'+points.join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="#58d6ff"/>').join('')+[a[0],a.at(-1)].map(({t},i)=>'<text x="'+(i?300:42)+'" text-anchor="'+(i?'end':'start')+'" y="140" fill="#adb7c1" font-size="11">'+t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</text>').join('')+'</svg>'
+}
+function storeWeight(id,value){
+ if(writingKg)return
+ writingKg=true
+ $('saveKg').disabled=true
+ const old=rec()[id],prior=undoWeight
+ const fail=()=>{
+   if(old)rec()[id]=old
+   else delete rec()[id]
+   writingKg=false;undoWeight=prior
+   if(page===3){renderScale();$('notice').textContent='Could not save. Try again.'}
+ }
+ try{
+ put(id,value)
+ const tx=save()
+ tx.addEventListener('abort',fail)
+ tx.addEventListener('complete',()=>{
+ writingKg=false;undoWeight=value.deleted?'':id
+ if(page===3&&!value.deleted&&$('kg').value.trim().replace(',','.')!==''&&Number($('kg').value.trim().replace(',','.'))===value.kg){$('kg').value='';$('kg').dataset.last=''}
+ if(page===3){renderScale();$('rows').scrollTop=0}
+ })
+ }catch(e){fail()}
+}
+function undoKg(){
+ if(undoWeight&&rec()[undoWeight])storeWeight(undoWeight,{deleted:true})
+}
+function recordKg(e){
+ e?.preventDefault()
+ if(writingKg)return
+ const v=$('kg').value.trim().replace(',','.')
+ if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(v)||+v<=0){$('notice').textContent='Enter kg, for example 62.5';$('kg').setCustomValidity('Enter kg with up to two decimal places.');$('kg').reportValidity();return}
+ $('kg').blur()
+ $('notice').textContent='Saving…'
+ try{storeWeight('w-scale-'+uid(),{kind:'weigh-in',time:Date.now(),date:today(),kg:+v,list:[],done:false})}catch(err){$('notice').textContent='Save failed · '+err.name}
+
+}
+async function refreshAppBuild(button){
+ const info=$('refreshInfo')
+ if(location.protocol!=='https:'){info.textContent='Open the hosted SplitLog app to check for updates.';return}
+ if(writingKg||busy||failed){info.textContent=failed?'Resolve the save error before updating.':'A save or sync is in progress. Try again shortly.';return}
+ if($('raw')?.value.trim()||$('kg')?.value.trim()||$('url')?.value!==S.url||$('key')?.value!==S.key){
+ info.textContent='Save or clear unfinished entries in Settings first.';return
+ }
+ const url=new URL(location.href)
+ url.searchParams.set('sl_update',String(Date.now()))
+ button.disabled=true;info.textContent='Checking published version…'
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000)
+ const snapshot=version
+ try{
+ const res=await fetch(url.href,{cache:'reload',signal:controller.signal,redirect:'error'})
+ if(!res.ok)throw Error()
+ const source=await res.text()
+ if(!source.includes('SplitLogIndexedDB')||!source.includes('<title>SplitLog</title>')||!source.includes('function settings('))throw Error()
+ if(!button.isConnected)return
+ if(failed||busy||writingKg||snapshot!==version||editing()){info.textContent='App activity detected. Try again when idle.';return}
+ const tx=store().transaction
+ await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no})
+ if(failed||busy||writingKg||snapshot!==version||!button.isConnected){info.textContent='Try again when idle.';return}
+ info.textContent='Reloading SplitLog…'
+ location.replace(url.href)
+ }catch{info.textContent='Could not load the published app. Check your connection and retry.'}
+ finally{clearTimeout(timeout);button.disabled=false}
+}
+function settings(){return `<h2>Settings</h2>
+<details id="scale"><summary>Weigh-in <span id="latestKg"></span></summary>
+<div id="sinceKg" aria-live="polite"></div><div class="kgEntry"><label><input aria-label="Weight in kilograms" id="kg" onkeydown="if(event.key==='Enter')recordKg(event)" placeholder="0.0" maxlength="6" inputmode="decimal" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'weight')" onpaste="validatePaste(event,'weight')" required oninput="weighInput(this)">kg</label><button class="on" id="saveKg" type="button" onclick="recordKg(event)">Save</button></div>
+<div id="notice" role="status"></div>
+<details ontoggle="if(this.open)plotWeights()"><summary>Weight graph</summary><div id="plot"></div></details>
+<div id="rows"></div></details>
+<details><summary>Google Sheets</summary><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
 <label>Web app URL<input id=url value="${html(S.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label>Private sync key<input id=key type=password autocomplete=off value="${html(S.key)}"></label>
-<p><button class=on onclick="connect()">Connect & sync</button> <button onclick="disconnect()">Disconnect</button></p>
+<p><button class=on onclick="connect()">Connect & sync</button> <button onclick="disconnect()">Disconnect</button></p></details>
 <details><summary>Import split CSV</summary><p>Optional weight (kg) and reps apply to new workouts. Use one number or separate sets with |. Blank values use your last completed set at that position.</p><textarea id=raw placeholder="day,exercise,target_sets,weight,reps&#10;Push,Bench Press,3,60|65|70,10|8|6"></textarea><input type=file accept=".csv" onchange="this.files[0]?.text().then(t=>$('raw').value=t)"><button onclick="build()">Replace split</button></details>
- <details><summary>Data & backups</summary><p>JSON includes your plan and sessions, excluding sync credentials.</p><button onclick="download('splitlog.json',JSON.stringify(rec()))">Save backup</button><p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details>`}
+ <details><summary>Data & backups</summary><p>JSON includes your plan, sessions and weigh-ins, excluding sync credentials.</p><button onclick="download('splitlog.json',JSON.stringify(rec()))">Save backup</button><p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details>
+<button id="refreshApp" onclick="refreshAppBuild(this)">↻ Refresh app</button>
+<p role="status" id="refreshInfo">Load the latest published version from GitHub Pages.</p>`}
 async function restore(f){
  if(!f||S.url)return alert('Disconnect first')
  try{
@@ -696,13 +828,14 @@ async function sync(){
  if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k))throw Error()
  let v=rec()[k]
  if(v?.dirty&&(!changes[k]||out.conflicts.includes(k))){
- if(confirm('Both devices changed '+(k==='plan'?'the split':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
+ if(confirm('Both devices changed '+(k==='plan'?'the split':k.startsWith('w-scale-')?'a weigh-in':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
  }else if(v?.dirty){v.rev=rev;v.dirty=JSON.stringify(v.data)!==JSON.stringify(changes[k].data);continue}
  rec()[k]={rev,data,dirty:false};changed=true
  if(k===S.active&&(data.deleted||(data.done&&!v?.data.done)))S.active=''
  }
  save();clearTimeout(timer)
  if(changed&&page!==3)draw()
+ if(changed&&page===3)renderScale()
  if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
  else msg('✓ Synced')
  }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
@@ -716,5 +849,10 @@ window.visualViewport?.addEventListener('resize',keyboardLayout)
 window.addEventListener('resize',keyboardLayout)
 document.addEventListener('focusin',keyboardLayout)
 document.addEventListener('focusout',()=>setTimeout(keyboardLayout,100))
-init().catch(e=>{msg('Storage unavailable');console.error(e)})
+if(new URLSearchParams(location.search).has('sl_update'))page=3
+init().then(()=>{if(page===3&&$('refreshInfo')&&new URLSearchParams(location.search).has('sl_update')){
+ $('refreshInfo').textContent='App reloaded from GitHub Pages.'
+ const clean=new URL(location.href);clean.searchParams.delete('sl_update')
+ try{window.history.replaceState(null,'',clean.href)}catch{}
+}}).catch(e=>{msg('Storage unavailable');console.error(e)})
 </script></body></html>
