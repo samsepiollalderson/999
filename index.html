@@ -406,6 +406,14 @@ input,textarea,select{font-size:16px!important}
 @media(max-width:600px){.set-row{grid-template-columns:20px 32px minmax(0,1fr) minmax(0,1fr) 36px}}
 #undoSet{max-width:calc(100% - 24px);white-space:normal}
 html.keyboard #undoSet{visibility:hidden}
+
+/* Compact, full-bleed dock: safe area is a minimum, not extra padding. */
+#tabs{bottom:0;left:0;right:0;width:100%;max-width:none;margin:0;transform:none;border:0;border-radius:0;box-shadow:none;background:#17191b;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px max(8px,env(safe-area-inset-right,0px)) max(4px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));}
+#tabs::after{display:none;content:none}
+#tabs button{height:48px;min-height:48px;border:0;padding:0;display:grid;place-content:center;justify-items:center;grid-template-rows:21px 14px;gap:3px;line-height:14px}
+#app{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+html{scroll-padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+html.keyboard #app{padding-bottom:24px}
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
