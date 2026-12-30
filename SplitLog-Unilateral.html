@@ -1,0 +1,992 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><title>SplitLog</title>
+<link rel="apple-touch-icon" href="./ASDSADASDASDDAS.png">
+<link rel="icon" type="image/png" href="./ASDSADASDASDDAS.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SplitLog">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d12">
+<style>
+:root{--bg:#101112;--panel:#191b1d;--line:#303336;--muted:#92999e;--ink:#f1f2ed;--accent:#d1ff54}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;max-width:760px;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding:0 20px 105px;color-scheme:dark}
+header{display:flex;align-items:center;justify-content:space-between;padding:24px 0 18px;border-bottom:1px solid var(--line);margin-bottom:24px}
+header b{font-size:25px;font-weight:850;letter-spacing:-1.6px}em{font-style:normal;color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:#242729;border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:14px;font-weight:650}
+button:active{transform:scale(.97)}
+button.on{background:var(--accent);color:#151b07;border-color:transparent}
+#status{font-size:11px;color:var(--muted);background:transparent;border-radius:30px;padding:7px 11px}
+nav{position:fixed;z-index:5;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,760px);display:flex;gap:4px;padding:9px 12px calc(9px + env(safe-area-inset-bottom));background:#17191bf5;backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+nav button{flex:1;background:transparent;border:0;color:var(--muted);padding:8px 3px;font-size:11px;display:grid;justify-items:center;gap:4px}
+nav button.on{background:#262d18;color:var(--accent)}
+nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fill{flex:1}
+h2{font-size:32px;letter-spacing:-1.6px;line-height:1.1;margin:0 0 10px}
+h3{font-size:19px;letter-spacing:-.5px;margin:0;flex:1;overflow-wrap:anywhere}
+p,summary{color:var(--muted);font-size:14px;line-height:1.5}
+article,details{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px;margin:14px 0}
+article .row{margin-bottom:10px}
+article .row button{background:transparent;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:12px}
+.set{display:grid;grid-template-columns:22px 1.3fr 1fr 1fr 38px 25px;gap:7px;align-items:center;text-align:center;margin:7px 0;font-size:13px;color:var(--muted)}
+.set:has(input){background:#202224;border-radius:10px;padding:5px 3px;margin:5px 0}
+.set input{width:100%;padding:10px 2px;font-weight:650;text-align:center;border:1px solid #383b3d;border-radius:8px;background:#141617;color:var(--ink);font-size:16px}
+.set button{padding:8px 0;background:transparent;color:var(--muted);border:0}
+.set button.on{background:var(--accent);color:#151b07;border-radius:8px}
+.set:first-of-type{font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+input,textarea,select{width:100%;background:#141617;border:1px solid var(--line);border-radius:9px;padding:11px;margin:5px 0 10px}
+input:focus,textarea:focus{outline:1px solid var(--accent)}
+progress{width:100%;height:7px;appearance:none;border:0;background:#303335;border-radius:9px;overflow:hidden}
+progress::-webkit-progress-bar{background:#303335}
+progress::-webkit-progress-value{background:var(--accent)}
+progress::-moz-progress-bar{background:var(--accent)}
+#summary{font-size:13px;color:var(--muted);margin:9px 0 2px}
+#app> .row:first-child{padding:16px;background:linear-gradient(120deg,#252d17,#181b18);border:1px solid #39442a;border-radius:16px}
+#app> .row:first-child h3{font-size:27px}
+#app> .row:first-child button{padding:12px 16px}
+summary{cursor:pointer;font-weight:650}
+.warn{color:#ff9c93}
+label{display:block;color:var(--muted);font-size:13px;margin-top:8px}
+@media(min-width:640px){body{padding-left:30px;padding-right:30px}article{padding:20px}}
+@media(max-width:380px){body{padding-left:11px;padding-right:11px}.set{gap:4px;grid-template-columns:17px 1.2fr 1fr 1fr 32px 21px}article{padding:11px}}
+
+.exercise{padding:0 14px 12px;margin:10px 0}
+.exercise:not([open]){padding-bottom:0}
+.exercise summary{list-style:none;display:flex;align-items:center;gap:10px;padding:17px 0;color:var(--ink)}
+.exercise summary::-webkit-details-marker{display:none}
+.exercise summary:before{content:'›';display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:20px}
+.exercise[open] summary:before{transform:rotate(90deg);color:var(--accent)}
+.exercise summary strong{font-size:17px;flex:1;letter-spacing:-.4px}
+.count{font-size:12px;color:var(--accent);background:#272e1b;padding:5px 9px;border-radius:30px}
+.addset{width:100%;margin-top:8px;background:transparent;color:var(--muted);border-style:dashed}
+details:not(.exercise) summary{font-size:15px}
+.daypick summary{color:var(--ink)}.daypick summary span{float:right;color:var(--muted);font-size:12px}.daypick button{width:100%}
+
+    :root {
+      --bg: #0b0d12;
+      --text: #f5f7fb;
+      --muted: #9ca3af;
+      --line: rgba(255,255,255,.11);
+      --accent: #a3ff12;
+      --accent2: #58d6ff;
+      --danger: #ff4d6d;
+      --radius: 18px;
+      --shadow: 0 24px 70px rgba(0,0,0,.35);
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% 0%, rgba(163,255,18,.15), transparent 30rem),
+        radial-gradient(circle at 90% 10%, rgba(88,214,255,.12), transparent 28rem),
+        var(--bg);
+    }
+
+    .label {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      font-weight: 900;
+      margin-bottom: 6px;
+      letter-spacing: .8px;
+    }
+
+    input, textarea {
+      width: 100%;
+      background: rgba(0,0,0,.24);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px;
+      outline: none;
+    }
+
+    input:focus, textarea:focus {
+      border-color: rgba(163,255,18,.52);
+      box-shadow: 0 0 0 4px rgba(163,255,18,.07);
+    }
+
+    .day-card {
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.045));
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 14px 50px rgba(0,0,0,.22);
+    }
+
+    .day-head {
+      width: 100%;
+      cursor: pointer;
+      user-select: none;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      text-align: left;
+      background: transparent;
+      color: var(--text);
+      padding: 17px;
+    }
+
+    .day-title-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .chev {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,.08);
+      border: 1px solid var(--line);
+      transition: .18s ease;
+    }
+
+    .day-card[open] .chev {
+      transform: rotate(90deg);
+      background: rgba(163,255,18,.15);
+      border-color: rgba(163,255,18,.35);
+    }
+
+    .day-name {
+      font-size: 22px;
+      font-weight: 950;
+      letter-spacing: -.5px;
+    }
+
+    .pill {
+      border-radius: 999px;
+      background: rgba(255,255,255,.075);
+      border: 1px solid var(--line);
+      padding: 6px 9px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 850;
+    }
+
+    .pill.done {
+      color: #071000;
+      background: var(--accent);
+      border-color: transparent;
+    }
+
+    .day-progress {
+      width: min(260px, 100%);
+      height: 9px;
+      background: rgba(255,255,255,.08);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+
+    .bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: inherit;
+    }
+
+    .day-body {
+      display: none;
+      padding: 0 14px 14px;
+    }
+
+    .day-card[open] .day-body { display: block; }
+
+    .exercise-card {
+      background: rgba(0,0,0,.18);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    .exercise-card[open] .exercise-chevron {
+      transform: rotate(90deg);
+      background: rgba(163,255,18,.15);
+      border-color: rgba(163,255,18,.35);
+    }
+
+    .exercise-top {
+      width: 100%;
+      cursor: pointer;
+      user-select: none;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      padding: 12px;
+    }
+
+    .ex-title {
+      font-weight: 950;
+      font-size: 17px;
+    }
+
+    .ex-title small {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      margin-top: 3px;
+    }
+
+    .exercise-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .exercise-chevron {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(255,255,255,.08);
+      border: 1px solid var(--line);
+      transition: .18s ease;
+      flex: 0 0 auto;
+    }
+
+    .exercise-body {
+      display: none;
+      padding: 0 12px 12px;
+    }
+
+    .exercise-card[open] .exercise-body {
+      display: block;
+    }
+
+    .set-grid {
+      display: grid;
+      gap: 8px;
+    }
+
+    .set-row {
+      display: grid;
+      grid-template-columns: 35px 60px 1fr 1fr 46px;
+      gap: 8px;
+      align-items: center;
+      background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 14px;
+      padding: 9px;
+    }
+
+    .set-num {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .check {
+      width: 25px;
+      height: 25px;
+      accent-color: var(--accent);
+    }
+
+    .mini-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      color: var(--text);
+      background: rgba(255,255,255,.075);
+      border: 1px solid var(--line);
+      font-weight: 950;
+    }
+
+    .mini-btn.danger {
+      color: #ffbdc8;
+      background: rgba(255,77,109,.12);
+      border-color: rgba(255,77,109,.28);
+    }
+
+    .exercise-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+
+body{margin:auto;max-width:940px;--ink:var(--text)}
+header b{font-weight:950;font-size:32px}
+.day-card,.exercise-card{padding:0; margin:0 0 12px}
+summary::-webkit-details-marker{display:none}
+.day-head,.exercise-top{list-style:none;line-height:1.25;grid-template-columns:1fr}
+.day-progress{width:100%}
+.day-name,.ex-title{overflow-wrap:anywhere}
+.exercise-title-row{font-size:17px;font-weight:950;color:var(--text)}
+.exercise-body>.mini-btn{margin-bottom:10px}
+.mini-btn{padding:0}
+.set-row input,.set-row label{margin:0}
+.set-row input:not(.check){font-size:16px}
+.set-row .check{padding:0;cursor:pointer}
+.set-row .label{font-size:11px}
+.exercise-top small{font-size:12px;color:var(--muted);font-weight:700;display:block;margin-top:5px}
+.sessiontools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0}
+.sessiontools p{margin:0}
+.day-body>p{color:var(--text)}
+nav button.on{color:var(--accent);background:#a3ff1214}
+@media(max-width:600px){
+ body{padding-inline:9px}.day-head{padding:12px}.day-title-row{gap:6px}.day-name{font-size:19px}
+ .pill{font-size:11px;padding:5px 7px}.day-body{padding:0 7px 7px}.exercise-body{padding:0 7px 7px}
+ .exercise-top{padding:11px}.exercise-title-row{gap:7px}.set-row{grid-template-columns:22px 27px 1fr 1fr 32px;gap:5px;padding:8px 5px}
+ .set-row .mini-btn{width:32px;height:36px}.set-row input:not(.check){padding:9px 5px}
+ .set-row .label{font-size:10px;letter-spacing:.3px}.chev,.exercise-chevron{width:27px;height:27px}
+}
+
+.set-row input.check{-webkit-appearance:none;appearance:none;border-radius:8px;width:25px;height:25px;border:1.5px solid #ffffff45;background:#ffffff0b;transition:background-color .14s,border-color .14s;display:grid;place-content:center}
+.set-row input.check:checked{background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l4.5 5L19 7' fill='none' stroke='%23172808' stroke-width='3.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/21px no-repeat;border-color:var(--accent)}
+.check:focus-visible{outline:2px solid var(--accent2);outline-offset:3px}
+.chev,.exercise-chevron{color:#bdc6cf;transition:transform .2s ease,background .2s ease}
+.day-card[open] .chev,.exercise-card[open] .exercise-chevron{color:var(--accent)}
+@media(forced-colors:active){.set-row input.check{appearance:auto}}
+#app{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:0}
+html{scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+#undoSet{position:fixed;bottom:calc(85px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:9;background:#22262d;border:1px solid var(--line);border-radius:15px;padding:7px 8px 7px 15px;white-space:nowrap;box-shadow:0 6px 28px #0008;font-size:14px}
+#undoSet button{margin-left:12px}
+.mini-btn{touch-action:manipulation}
+.last{display:block;color:var(--accent2);font-size:11px;font-weight:650;margin-top:5px;line-height:1.3}
+
+.resultRow{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px 0;border-bottom:1px solid #ffffff0d;font-size:14px}
+.resultRow strong{margin-right:5px;overflow-wrap:anywhere}
+.resultRow+.row,.resultRow+button{margin-top:14px}
+.resultSet{display:inline-flex;align-items:center;gap:7px;background:#ffffff09;border:1px solid var(--line);border-radius:99px;padding:5px 10px 5px 5px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.resultSet span{color:var(--accent);background:#a3ff1217;padding:3px 7px;border-radius:99px;font-size:11px}
+.resultSet i{font-style:normal;color:var(--accent2)}
+.resultRow small{color:var(--muted)}
+.datePick{position:relative;display:block;border:1px solid var(--line);padding:12px;border-radius:12px;margin:10px 0;font-size:14px;font-weight:750}
+.datePick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.datePick:focus-within{outline:2px solid var(--accent)}
+.datePick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+
+/* Unified floating dock and full-viewport background. */
+html{background:#0b0d12;-webkit-text-size-adjust:100%;scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));overscroll-behavior-y:none}
+body{background:transparent;min-height:100vh;isolation:isolate;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:0}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 10% 0%,rgba(163,255,18,.15),transparent 30rem),radial-gradient(circle at 90% 10%,rgba(88,214,255,.12),transparent 28rem),#0b0d12}
+header{padding-top:calc(22px + env(safe-area-inset-top,0px))}
+#tabs{position:fixed;z-index:5;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:16px;transform:none;width:auto;max-width:460px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px;background:#191b1ef5;border:1px solid #ffffff15;border-radius:22px;box-shadow:0 8px 30px #0005;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+#tabs button{height:48px;min-height:48px;border:0;border-radius:16px;padding:0;display:grid;place-content:center;justify-items:center;grid-template-rows:21px 14px;gap:3px;line-height:14px;touch-action:manipulation}
+#tabs svg{display:block}
+#app{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+#undoSet{bottom:calc(92px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 24px);white-space:normal}
+@media(max-width:760px),(display-mode:standalone){#tabs{bottom:max(12px,env(safe-area-inset-bottom,0px))}}
+html.keyboard #tabs,html.keyboard #undoSet{visibility:hidden;pointer-events:none}
+html.keyboard #app{padding-bottom:24px}
+input,textarea,select{font-size:16px!important}
+.set-row .mini-btn{min-height:44px}
+.set-row input.check{width:30px;height:30px}
+@media(max-width:600px){.set-row{grid-template-columns:20px 32px minmax(0,1fr) minmax(0,1fr) 36px}}
+
+#scale summary{color:var(--text)}
+#scale summary span{float:right;color:var(--accent);font-variant-numeric:tabular-nums}
+#scale .kgEntry,#scale label,.reading{display:flex;align-items:center;gap:10px}
+#scale .kgEntry{margin:16px 0 8px}
+#scale label{flex:1;margin:0;background:#090d1199;padding:0 12px;border:1px solid var(--line);border-radius:12px}
+#scale label:focus-within{border-color:var(--accent)}
+#scale input{font-size:21px;font-weight:700;outline:none;box-shadow:none;border:none;background:none;margin:0;padding:10px 0}
+#scale .kgEntry button{height:48px;padding-inline:20px}
+#scale details{margin:10px 0;padding:8px 0;background:none;border:none}
+#scale details summary{color:var(--accent2)}
+#rows{max-height:310px;overflow:auto}
+.reading{justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.reading strong{white-space:nowrap}
+.reading small{display:block;color:var(--muted);margin-top:4px}
+#plot svg{display:block;width:100%;max-width:550px}
+#notice{color:var(--accent);font-size:13px}
+#notice button{margin:4px 6px;padding:6px 12px}
+#sinceKg{margin:10px 0 0;color:var(--muted);font-size:13px}#sinceKg strong{color:var(--accent2);font-variant-numeric:tabular-nums}
+#sinceKg strong.up{color:var(--accent)}#sinceKg strong.down{color:#ff738b}
+#sinceKg strong{display:block;margin-top:3px;font-size:clamp(32px,8vw,42px);font-weight:850;line-height:1.12;letter-spacing:-1.2px}
+#refreshApp{width:100%;min-height:46px;margin-top:8px;color:var(--accent2)}
+#refreshApp:disabled{opacity:.65}
+#refreshInfo{font-size:12px;text-align:center;margin:7px 0}
+.reading time{flex:1}.reading .mini-btn{flex:none;font-size:18px}
+.exercise-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.unilateral-toggle{display:inline-flex;align-items:center;gap:8px;margin:0;padding:8px 10px;min-height:38px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px;font-weight:800;cursor:pointer}
+.unilateral-toggle:has(input:checked){color:var(--accent);background:#a3ff1210;border-color:#a3ff1240}
+.unilateral-toggle input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
+.unilateral-hint{margin:-3px 0 10px;color:var(--muted);font-size:11px}
+.unilateral-tag{color:var(--accent2);font-size:11px;font-weight:800}
+
+</style></head><body>
+<header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
+<aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
+const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
+const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!k.startsWith('w-scale-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
+const blank=()=>({reps:'',weight:'',completed:false})
+const exerciseKey=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ')
+function unilateralPreference(ex,planData){
+ const preferences=planData?.unilateral_preferences
+ const key=exerciseKey(ex.name)
+ return preferences&&Object.prototype.hasOwnProperty.call(preferences,key)
+  ?preferences[key]===true:ex.unilateral===true
+}
+function exerciseVolume(ex){
+ return (ex.sets||[]).reduce((total,set)=>{
+  if(!set.completed)return total
+  const volume=Number(set.reps)*Number(set.weight)
+  return total+(Number.isFinite(volume)?volume:0)
+ },0)*(ex.unilateral===true?2:1)
+}
+const displayVolume=value=>value.toLocaleString(undefined,{maximumFractionDigits:2})
+function put(k,data){rec()[k]={rev:rec()[k]?.rev||0,data,dirty:true}}
+function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function store(mode='readonly'){return db.transaction('meta',mode).objectStore('meta')}
+function msg(t){$('status').textContent=t}
+function save(){
+ version++
+ const o=store('readwrite')
+ o.transaction.onabort=()=>{failed=true;msg('Save failed! Back up now')}
+ o.put({key:'split-v2',value:S})
+ const savedVersion=version
+ o.transaction.addEventListener('complete',()=>{if(savedVersion===version)failed=false})
+ if(!failed)msg(S.url?'Sync pending':'Local only')
+ clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
+ return o.transaction
+}
+async function init(){
+ const op=indexedDB.open('SplitLogIndexedDB')
+ op.onupgradeneeded=()=>{if(!op.result.objectStoreNames.contains('meta'))op.result.createObjectStore('meta',{keyPath:'key'})}
+ db=await request(op)
+ S=(await request(store().get('split-v2')))?.value
+ if(!S){
+ S={r:{},active:'',url:'',key:''}
+ const read=n=>db.objectStoreNames.contains(n)?request(db.transaction(n).objectStore(n).getAll()):[]
+ const old=await read('exercises'), hist=await read('history'), m=(await request(store().get('app')))?.value||{}
+ old.sort((a,b)=>a.day_order-b.day_order||a.order-b.order)
+ if(old.length)put('plan',{list:old.map(x=>({day:x.day,name:x.name,n:x.sets.length}))})
+ for(const h of hist){
+ let list=[]
+ for(const r of h.data||[]){
+ let ex=list.at(-1)
+ if(!ex||ex.name!==r.exercise||ex.day!==r.day||+r.set_number===1)list.push(ex={name:r.exercise,day:r.day,sets:[]})
+ ex.sets.push({reps:r.reps,weight:r.weight,completed:r.completed})
+ }
+ put('w-'+uid(),{date:h.date||today(),time:Date.parse(h.exported_at)||0,note:h.data?.[0]?.note||'',list,done:true})
+ }
+ if(m.sessionNote||old.some(x=>x.sets.some(s=>s.completed||s.reps||s.weight)))put(S.active='w-'+uid(),{date:m.workoutDate||today(),time:Date.now(),note:m.sessionNote||'',list:old,done:false})
+ save()
+ }
+ draw();sync()
+}
+function go(i){clearUndo();page=i;draw();window.scrollTo(0,0)}
+function navIcon(i){
+ const paths=['M3 9v6m3-9v12m3-6h6m3-6v12m3-9v6','M3 12a9 9 0 1 0 3-7M3 3v5h5m4-1v5l4 2','M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z','M12 3l2 3 4 1 2 4-2 4-4 2-2 4-3-4-4-2-2-4 2-4 4-1zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8']
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
+}
+function draw(){
+ $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
+ $('app').innerHTML=[work,historyView,null,settings][page]()
+ if(!page&&current())stats()
+ if(page===3)renderScale()
+ document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
+}
+function stats(){
+ let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
+ $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+displayVolume(current().list.reduce((n,x)=>n+exerciseVolume(x),0))+' kg volume'
+ const pct=Math.round(100*done.length/Math.max(1,all.length))
+ $('bar').style.width=pct+'%'
+ $('percent').textContent=pct+'%'
+ $('total').textContent=done.length+'/'+all.length+' sets'
+ current().list.forEach((x,i)=>{
+ let n=x.sets.filter(z=>z.completed).length+'/'+x.sets.length+' sets'
+ if($('count'+i))$('count'+i).textContent=n
+ if($('detail'+i))$('detail'+i).textContent=x.unilateral===true?n+' per side · '+displayVolume(exerciseVolume(x))+' kg volume':n+' completed'
+ })
+}
+function previous(x){
+ const result=[],norm=v=>String(v).trim().toLowerCase()
+ for(const [id,{data:w}] of sessions()){
+ if(!w.done||id===S.active||w.date>current().date)continue
+ const y=w.list.find(y=>norm(y.name)===norm(x.name)&&norm(y.day)===norm(x.day)&&(y.unilateral===true)===(x.unilateral===true))
+ y?.sets.forEach((z,j)=>{
+ if(!result[j]&&z.completed&&(String(z.weight??'')||String(z.reps??'')))result[j]=z
+ })
+ }
+ return result
+}
+function displayDate(iso){
+ const date=new Date(iso+'T00:00:00Z')
+ if(!Number.isFinite(+date))return 'Date unavailable'
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'}).formatToParts(date)
+ const d=Object.fromEntries(parts.map(p=>[p.type,p.value]))
+ return d.weekday+', '+d.month+' '+d.day+' '+d.year
+}
+function resultRow(x){
+ const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg${x.unilateral===true?'/side':''} <i>×</i> ${html(String(z.reps??'')||'—')} reps${x.unilateral===true?'/side':''}</span>`:'').join('')
+ return `<div class="resultRow"><strong>${html(x.name)}</strong>${x.unilateral===true?'<span class="unilateral-tag">Unilateral</span>':''}${chips||'<small>No completed sets</small>'}</div>`
+}
+function dayHead(name,n,total,done=0,date=''){
+ const percent=total?Math.round(done*100/total):0
+ return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">Last · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="width:${percent}%" ${current()?'id=bar':''}></div></div></summary>`
+}
+let dayOpen=true
+function work(){
+ const w=current()
+ if(!w&&!plan().length)return '<h2>Workouts</h2><p>No split loaded.</p><button class="on" onclick="go(3)">Import split in Settings</button>'
+ if(!w)return '<h2>Workouts</h2><p>Today · '+displayDate(today())+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>{
+ const list=plan().filter(x=>x.day===d)
+ const last=sessions().find(([,v])=>v.data.done&&v.data.list.some(x=>x.day===d))
+ const saved=last?.[1].data
+ const entries=saved?.list.filter(x=>x.day===d)||[]
+ const sets=entries.flatMap(x=>x.sets)
+ const total=saved?sets.length:list.reduce((n,x)=>n+x.n,0)
+ const completed=sets.filter(z=>z.completed).length
+ return `<details class="day-card">${dayHead(d,list.length,total,completed,saved?.date)}<div class="day-body">
+ ${saved?entries.map(resultRow).join(''):list.map(x=>'<p>'+html(x.name)+' · '+x.n+' sets</p>').join('')}
+ <div class="row">${saved?`<button class="on" onclick="resume('${last[0]}')">Continue saved workout →</button><button onclick="newSession(${i})">New session · 0%</button>`:`<button class="on" onclick="start(${i})">Start workout →</button>`}</div></div></details>`
+ }).join('')||'<button class=on onclick="go(3)">Import split in Settings</button>')
+ return `<details class="day-card" ${dayOpen?'open':''} ontoggle="if(this.isConnected)dayOpen=this.open">${dayHead([...new Set(w.list.map(x=>x.day))].join(' / '),w.list.length,0)}<div class="day-body">`+
+ w.list.map((x,i)=>{
+ const prev=previous(x)
+ return `<details class="exercise-card" data-ex="${i}" ${(openEx[i]??i===0)?'open':''}><summary class="exercise-top"><div><div class="exercise-title-row"><span class="exercise-chevron"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span>${html(x.name)}</span><span class="pill" id="count${i}"></span></div><small id="detail${i}"></small></div></summary>
+ <div class="exercise-body"><div class="exercise-tools"><button class="mini-btn" aria-label="Add set" onclick="adjustSets(${i},-1)">+</button>
+ <label class="unilateral-toggle"><input type="checkbox" ${x.unilateral===true?'checked':''} onchange="setUnilateral(${i},this.checked)">Unilateral</label></div>
+ ${x.unilateral===true?'<p class="unilateral-hint">Log values per side. Complete a set after both sides.</p>':''}
+ <div class="set-grid">`+
+ x.sets.map((z,j)=>`<div class="set-row"><span class="set-num">#${j+1}</span><input type="checkbox" class="check" aria-label="Complete set ${j+1}${x.unilateral===true?' on both sides':''}" ${z.completed?'checked':''} onchange="update(${i},${j},'completed',this)">
+ ${['reps','weight'].map(k=>`<label><span class="label">${x.unilateral===true?(k==='reps'?'Reps / side':'kg / side'):(k==='reps'?'Reps':'Weight')}</span><input aria-label="${k} ${j+1}${x.unilateral===true?' per side':''}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'${k}')" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
+ <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button></div>`).join('')+'</div></div></details>'
+ }).join('')+`</div></details><div class="sessiontools"><p id="summary"></p><button class="on" onclick="finishWorkout(this)">Finish workout</button></div>
+ <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>
+ <div class=row><button onclick="reset()">Reset</button>${w.done?'':'<button class=warn onclick="discard()">Discard</button>'}</div>`
+}
+function newSession(i){
+ if(!current()&&confirm('Start a separate workout with unchecked sets? Your saved workout stays in History.'))start(i)
+}
+function start(i){dayOpen=true;
+ openEx={}
+ day=[...new Set(plan().map(x=>x.day))][i]
+ const list=plan().filter(x=>x.day===day).map(x=>({...x,unilateral:unilateralPreference(x,rec().plan?.data),sets:Array.from({length:x.n},blank)}))
+ put(S.active='w-'+uid(),{list,date:today(),time:Date.now(),note:'',done:false})
+ for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{for(const k of ['weight','reps']){
+ const t=x.targets?.[k]||[]
+ s[k]=(t.length===1?t[0]:t[j])||String(p[j]?.[k]??'')
+ }})}
+ save();draw()
+}
+function touch(){put(S.active,current());save();if($('bar'))stats()}
+function setUnilateral(i,checked){
+ const ex=current()?.list[i]
+ if(!ex)return
+ const enabled=checked===true
+ ex.unilateral=enabled
+ const planData=rec().plan?.data
+ if(planData&&!planData.deleted){
+  const preferences={...planData.unilateral_preferences,[exerciseKey(ex.name)]:enabled}
+  put('plan',{...planData,unilateral_preferences:preferences})
+ }
+ // Change only this workout; older workout snapshots retain their own mode.
+ refreshSets(i)
+}
+function validSetValue(k,v){
+ return k==='reps'?/^\d{0,3}$/.test(v):/^(?:\d{1,3}(?:\.\d{0,2})?|\.\d{1,2})?$/.test(v)
+}
+function filterNumber(e,k){
+ if(!e.data||!e.inputType.startsWith('insert'))return
+ const b=e.target
+ const next=b.value.slice(0,b.selectionStart)+e.data+b.value.slice(b.selectionEnd)
+ if(!validSetValue(k,next.replace(',','.')))e.preventDefault()
+}
+function weighInput(b){
+ b.setCustomValidity('')
+ const v=b.value.replace(',','.')
+ if(!validSetValue('weight',v)){b.value=b.dataset.last||'';return}
+ b.dataset.last=v
+ if(b.value!==v)b.value=v
+}
+function validatePaste(e,k){
+ const b=e.target
+ const v=b.value.slice(0,b.selectionStart)+e.clipboardData.getData('text')+b.value.slice(b.selectionEnd)
+ if(!validSetValue(k,v.replace(',','.')))e.preventDefault()
+}
+function update(i,j,k,b){
+ let s=current().list[i].sets[j]
+ if(k==='completed')s.completed=b.checked
+ else {let v=b.value.replace(',','.');if(!validSetValue(k,v)){b.value=s[k];return}b.value=s[k]=v}
+
+ touch()
+}
+let removed=[],undoTimer
+function clearUndo(){
+ removed=[];clearTimeout(undoTimer);$('undoSet').hidden=true
+}
+function refreshSets(i){
+ document.querySelectorAll('details[data-ex]').forEach(el=>openEx[el.dataset.ex]=el.open)
+ dayOpen=true;openEx[i]=true
+ const notes=$('notes')?.open
+ touch();draw()
+ if(notes)$('notes').open=true
+}
+function adjustSets(i,j){
+ const a=current()?.list[i]?.sets
+ if(!a)return
+ if(j<0)a.push({...blank(),...a.at(-1),completed:false})
+ else{
+   if(!a[j])return
+   removed.push({id:S.active,i,j,set:a.splice(j,1)[0],a})
+   showUndo()
+ }
+ refreshSets(i)
+}
+function showUndo(){
+ $('undoSet').hidden=false
+ $('undoLabel').textContent=removed.length===1?'Set removed':removed.length+' sets removed'
+ clearTimeout(undoTimer);undoTimer=setTimeout(clearUndo,10000)
+}
+function undoRemoval(){
+ const r=removed.pop()
+ if(!r||r.id!==S.active||current()?.list[r.i]?.sets!==r.a)return clearUndo()
+ r.a.splice(r.j,0,r.set)
+ refreshSets(r.i)
+ if(removed.length)showUndo();else clearUndo()
+}
+function finishWorkout(button){
+ const id=S.active,w=current()
+ if(!w||button.disabled)return
+ clearUndo()
+ button.disabled=true
+ const before=rec()[id]
+ const rollback=()=>{
+   rec()[id]=before;S.active=id;failed=true
+   button.disabled=false;msg('Save failed · retry Finish')
+ }
+ try{
+   put(id,{...w,done:true,time:Date.now()});S.active=''
+   const tx=save()
+   tx.addEventListener('abort',rollback)
+   tx.addEventListener('complete',()=>{
+     failed=false
+     if(!S.active){
+       openEx={};dayOpen=true;go(0)
+       $('app').insertAdjacentHTML('afterbegin','<p role="status" style="color:var(--accent)">Workout saved to History</p>')
+     }
+     if(S.url)sync()
+     else msg('Local only')
+   })
+ }catch(e){rollback();console.error(e)}
+}
+function reset(){if(confirm('Clear current sets and note?')){clearUndo();current().list.forEach(x=>x.sets=x.sets.map(blank));current().note='';touch();draw()}}
+function discard(){if(confirm('Discard this workout on all synced devices?')){clearUndo();put(S.active,{deleted:true});S.active='';save();draw()}}
+function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;save();go(0)}
+function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}</summary><p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
+function commit(list){put('plan',{list,unilateral_preferences:rec().plan?.data.unilateral_preferences||{}});save();go(0)}
+function build(){
+ let a=[],columns=['day','exercise','target_sets','weight','reps'],row=0
+ for(let line of $('raw').value.trim().split(/\r?\n/)){
+ if(!line.trim())continue
+ row++;let cells=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"'))
+ const fail=()=>alert('Check CSV row '+row+'. Use day,exercise,target_sets,weight,reps. Supply one value or one per set separated by |.')
+ if(row===1&&cells[0].toLowerCase()==='day'&&cells[1]?.toLowerCase()==='exercise'){
+ const h=cells.map(v=>v.toLowerCase())
+ if(h.some(k=>!columns.includes(k))||new Set(h).size!==h.length)return fail()
+ columns=h;continue
+ }
+ const [day,name]=cells,n=Number(cells[columns.indexOf('target_sets')]||1)
+ if(!day||!name||cells.length>columns.length||!Number.isInteger(n)||n<1||n>100)return fail()
+ const targets={}
+ for(const k of ['weight','reps']){
+ const raw=cells[columns.indexOf(k)]||''
+ const vals=raw.split('|').map(v=>v.trim())
+ if((vals.length!==1&&vals.length!==n)||vals.some(v=>!validSetValue(k,v)))return fail()
+ targets[k]=vals
+ }
+ a.push({day,name,n,targets})
+ }
+ if(!a.length)return alert('No exercises found.')
+ if(a.length&&(!plan().length||confirm('Replace plan? History stays intact.')))commit(a)
+}
+function download(name,text){
+ let a=document.createElement('a');const url=URL.createObjectURL(new Blob([text],{type:name.endsWith('.json')?'application/json':'text/csv;charset=utf-8'}));a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
+}
+// Portable analysis export. Keep the original revisioned record backup separate.
+function exportNumber(value){
+ if(typeof value==='string'){
+  value=value.trim()
+  if(!value)return null
+ }else if(typeof value!=='number')return null
+ const n=Number(value)
+ return Number.isFinite(n)?n:null
+}
+function exportTimestamp(value){
+ const n=exportNumber(value)
+ if(n===null)return null
+ const date=new Date(n)
+ return Number.isFinite(date.getTime())?date.toISOString():null
+}
+function exportTargets(ex){
+ const targets=ex.targets||{}
+ const count=exportNumber(ex.n??ex.sets?.length)
+ const values=raw=>{
+  if(!Array.isArray(raw))return []
+  const nums=raw.map(exportNumber)
+  return nums.length===1&&Number.isInteger(count)&&count>1&&count<=100
+   ?Array(count).fill(nums[0]):nums
+ }
+ return {weights_kg:values(targets.weight),repetitions:values(targets.reps)}
+}
+function exportExercise(ex,includeSets){
+ const result={
+  day:String(ex.day??''),
+  exercise:String(ex.name??''),
+  unilateral:ex.unilateral===true,
+  target_sets:exportNumber(ex.n??ex.sets?.length),
+  targets:exportTargets(ex)
+ }
+ if(includeSets)result.sets=(ex.sets||[]).map((set,i)=>({
+  set_number:i+1,
+  weight_kg:exportNumber(set.weight),
+  repetitions:exportNumber(set.reps),
+  completed:!!set.completed
+ }))
+ return result
+}
+function buildAnalysisExport(records,exportedAt=new Date()){
+ const active=Object.entries(records).filter(([,record])=>record?.data&&!record.data.deleted)
+ const newestFirst=(a,b)=>String(b[1].data.date??'').localeCompare(String(a[1].data.date??''))||
+  (exportNumber(b[1].data.time)??0)-(exportNumber(a[1].data.time)??0)
+ const planData=active.find(([key])=>key==='plan')?.[1].data
+ const split=planData?.list||[]
+ return {
+  schema_version:2,
+  exported_at:exportedAt.toISOString(),
+  measurement_units:{exercise_weight:'kg',bodyweight:'kg',repetitions:'count'},
+  training_split:split.map(ex=>exportExercise({...ex,unilateral:unilateralPreference(ex,planData)},false)),
+  workout_history:active.filter(([key,{data}])=>key.startsWith('w-')&&!key.startsWith('w-scale-')&&data.kind!=='weigh-in')
+   .sort(newestFirst).map(([, {data:w}])=>({
+    date:w.date??null,
+    recorded_at:exportTimestamp(w.time),
+    finished:!!w.done,
+    notes:String(w.note??''),
+    exercises:(w.list||[]).map(ex=>exportExercise(ex,true))
+   })),
+  bodyweight_history:active.filter(([key,{data}])=>key.startsWith('w-scale-')||data.kind==='weigh-in')
+   .sort(newestFirst).map(([, {data:w}])=>({
+    date:w.date??null,
+    recorded_at:exportTimestamp(w.time),
+    weight_kg:exportNumber(w.kg)
+   }))
+ }
+}
+function exportAllData(){
+ const exportedAt=new Date()
+ const date=new Date(+exportedAt-exportedAt.getTimezoneOffset()*60000).toISOString().slice(0,10)
+ const data=buildAnalysisExport(rec(),exportedAt)
+ download('SplitLog_Export_'+date+'.json',JSON.stringify(data,null,2))
+}
+
+const format=v=>v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2})
+let undoWeight='',writingKg=false
+function readings(){
+ return Object.entries(rec()).filter(([k,v])=>k.startsWith('w-scale-')&&!v.data.deleted&&Number.isFinite(v.data.kg)&&Number.isFinite(v.data.time)).map(([id,{data:d}])=>({id,kg:d.kg,t:new Date(d.time)})).sort((a,b)=>b.t-a.t||b.id.localeCompare(a.id))
+}
+function renderScale(){
+ const data=readings(),last=data.find(r=>r.id===undoWeight)
+ $('saveKg').disabled=writingKg
+ const delta=data.length>1?(Math.round(data[0].kg*100)-Math.round(data[1].kg*100))/100:null
+ $('sinceKg').innerHTML=delta===null?'':'Since last weigh-in<strong class="'+(delta>0?'up':delta<0?'down':'same')+'">'+(delta>0?'+':delta<0?'−':'')+format(Math.abs(delta))+' kg</strong>'
+ $('latestKg').textContent=data.length?format(data[0].kg)+' kg':''
+ $('notice').innerHTML=last?format(last.kg)+' kg saved <button onclick="undoKg()">Undo</button>':''
+ for(const [id,d] of removedKg)if(rec()[id]?.data.deleted)$('notice').innerHTML+='<div>'+format(d.kg)+' kg removed <button data-id="'+html(id)+'" onclick="restoreReading(this.dataset.id)">Undo</button></div>'
+ if($('plot').parentElement.open)plotWeights()
+
+ $('rows').innerHTML=data.map(({kg,t,id})=>'<div class="reading"><time>'+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).replace(/(\d), /,'$1 ')+'<small>'+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</small></time><strong>'+format(kg)+' kg</strong><button class="mini-btn danger" aria-label="Delete '+format(kg)+' kg" data-id="'+html(id)+'" onclick="removeReading(this.dataset.id)">×</button></div>').join('')
+ if(!data.length)$('rows').innerHTML='<p>No weigh-ins yet.</p>'
+}
+function plotWeights(){
+ const data=readings()
+ if(data.length<2){$('plot').innerHTML='<p>Two entries are needed to plot a line.</p>';return}
+ const a=data.slice().reverse(),values=a.map(r=>r.kg),lo=Math.floor(Math.min(...values)-.1),hi=Math.ceil(Math.max(...values)+.1)
+ const points=a.map(r=>[42+258*(r.t-a[0].t)/Math.max(1,a.at(-1).t-a[0].t),16+100*(hi-r.kg)/(hi-lo)])
+ $('plot').innerHTML='<svg viewBox="0 0 315 149" role="img" aria-label="Weight in kilograms over time">'+[hi,(lo+hi)/2,lo].map((n,i)=>'<path stroke="#ffffff21" d="M42 '+(16+i*50)+'h258"/><text x="36" text-anchor="end" y="'+(20+i*50)+'" font-size="10" fill="#adb7c1">'+n+'</text>').join('')+'<polyline fill="none" stroke="#a3ff12" stroke-width="2" points="'+points.join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="#58d6ff"/>').join('')+[a[0],a.at(-1)].map(({t},i)=>'<text x="'+(i?300:42)+'" text-anchor="'+(i?'end':'start')+'" y="140" fill="#adb7c1" font-size="11">'+t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</text>').join('')+'</svg>'
+}
+const removedKg=new Map()
+function removeReading(id){
+ if(writingKg||!id.startsWith('w-scale-')||!rec()[id]||rec()[id].data.deleted)return
+ storeWeight(id,{deleted:true},'remove')
+}
+function restoreReading(id){
+ const saved=removedKg.get(id)
+ if(!writingKg&&saved&&rec()[id]?.data.deleted)storeWeight(id,saved,'restore')
+}
+function storeWeight(id,value,action='add'){
+ if(writingKg)return
+ writingKg=true
+ $('saveKg').disabled=true
+ const old=rec()[id],prior=undoWeight
+ const fail=()=>{
+   if(old)rec()[id]=old
+   else delete rec()[id]
+   writingKg=false;undoWeight=prior
+   if(page===3){renderScale();$('notice').textContent='Could not save. Try again.'}
+ }
+ try{
+ put(id,value)
+ const tx=save()
+ tx.addEventListener('abort',fail)
+ tx.addEventListener('complete',()=>{
+ writingKg=false
+ if(action==='remove'){
+ const snapshot={...old.data}
+ removedKg.set(id,snapshot)
+ setTimeout(()=>{if(removedKg.get(id)===snapshot){removedKg.delete(id);if(page===3)renderScale()}},10000)
+ }else if(action==='restore')removedKg.delete(id)
+ else undoWeight=value.deleted?'':id
+ if(page===3&&action==='add'&&!value.deleted&&$('kg').value.trim().replace(',','.')!==''&&Number($('kg').value.trim().replace(',','.'))===value.kg){$('kg').value='';$('kg').dataset.last=''}
+ if(page===3){renderScale();$('rows').scrollTop=0}
+ })
+ }catch(e){fail()}
+}
+function undoKg(){
+ if(undoWeight&&rec()[undoWeight])storeWeight(undoWeight,{deleted:true})
+}
+function recordKg(e){
+ e?.preventDefault()
+ if(writingKg)return
+ const v=$('kg').value.trim().replace(',','.')
+ if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(v)||+v<=0){$('notice').textContent='Enter kg, for example 62.5';$('kg').setCustomValidity('Enter kg with up to two decimal places.');$('kg').reportValidity();return}
+ $('kg').blur()
+ $('notice').textContent='Saving…'
+ try{storeWeight('w-scale-'+uid(),{kind:'weigh-in',time:Date.now(),date:today(),kg:+v,list:[],done:false})}catch(err){$('notice').textContent='Save failed · '+err.name}
+
+}
+async function refreshAppBuild(button){
+ const info=$('refreshInfo')
+ if(location.protocol!=='https:'){info.textContent='Open the hosted SplitLog app to check for updates.';return}
+ if(writingKg||busy||failed){info.textContent=failed?'Resolve the save error before updating.':'A save or sync is in progress. Try again shortly.';return}
+ if($('raw')?.value.trim()||$('kg')?.value.trim()||$('url')?.value!==S.url||$('key')?.value!==S.key){
+ info.textContent='Save or clear unfinished entries in Settings first.';return
+ }
+ const url=new URL(location.href)
+ url.searchParams.set('sl_update',String(Date.now()))
+ button.disabled=true;info.textContent='Checking published version…'
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000)
+ const snapshot=version
+ try{
+ const res=await fetch(url.href,{cache:'reload',signal:controller.signal,redirect:'error'})
+ if(!res.ok)throw Error()
+ const source=await res.text()
+ if(!source.includes('SplitLogIndexedDB')||!source.includes('<title>SplitLog</title>')||!source.includes('function settings('))throw Error()
+ if(!button.isConnected)return
+ if(failed||busy||writingKg||snapshot!==version||editing()){info.textContent='App activity detected. Try again when idle.';return}
+ const tx=store().transaction
+ await new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no})
+ if(failed||busy||writingKg||snapshot!==version||!button.isConnected){info.textContent='Try again when idle.';return}
+ info.textContent='Reloading SplitLog…'
+ location.replace(url.href)
+ }catch{info.textContent='Could not load the published app. Check your connection and retry.'}
+ finally{clearTimeout(timeout);button.disabled=false}
+}
+function settings(){return `<h2>Settings</h2>
+<details id="scale"><summary>Weigh-in <span id="latestKg"></span></summary>
+<div id="sinceKg" aria-live="polite"></div><div class="kgEntry"><label><input aria-label="Weight in kilograms" id="kg" onkeydown="if(event.key==='Enter')recordKg(event)" placeholder="0.0" maxlength="6" inputmode="decimal" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'weight')" onpaste="validatePaste(event,'weight')" required oninput="weighInput(this)">kg</label><button class="on" id="saveKg" type="button" onclick="recordKg(event)">Save</button></div>
+<div id="notice" role="status"></div>
+<details ontoggle="if(this.open)plotWeights()"><summary>Weight graph</summary><div id="plot"></div></details>
+<div id="rows"></div></details>
+<details><summary>Google Sheets</summary><p>Optional · Use a private spreadsheet and your own deployment. Credentials stay in this browser.</p>
+<label>Web app URL<input id=url value="${html(S.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label>Private sync key<input id=key type=password autocomplete=off value="${html(S.key)}"></label>
+<p><button class=on onclick="connect()">Connect & sync</button> <button onclick="disconnect()">Disconnect</button></p></details>
+<details><summary>Import split CSV</summary><p>Optional weight (kg) and reps apply to new workouts. Use one number or separate sets with |. Blank values use your last completed set at that position.</p><textarea id=raw placeholder="day,exercise,target_sets,weight,reps&#10;Push,Bench Press,3,60|65|70,10|8|6"></textarea><input type=file accept=".csv" onchange="this.files[0]?.text().then(t=>$('raw').value=t)"><button onclick="build()">Replace split</button></details>
+ <details><summary>Data & backup</summary>
+ <button class="on" id="exportAllDataBtn" type="button" onclick="exportAllData()">Export All Data</button>
+ <p>Complete training history · JSON</p>
+ <details><summary>Database backup & restore</summary>
+ <p>Restoration backup includes revision metadata and deletion markers. Sync credentials are excluded.</p>
+ <button onclick="download('splitlog.json',JSON.stringify(rec()))">Save restoration backup</button>
+ <p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details></details>
+<button id="refreshApp" onclick="refreshAppBuild(this)">↻ Refresh app</button>
+<p role="status" id="refreshInfo">Load the latest published version from GitHub Pages.</p>`}
+async function restore(f){
+ if(!f||S.url)return alert('Disconnect first')
+ try{
+ let r=JSON.parse(await f.text())
+ for(let [k,v] of Object.entries(r)){
+ if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k)||(!v.data.deleted&&!Array.isArray(v.data.list)))throw Error()
+ }
+ if(confirm('Replace local records with this backup?')){S.r=r;S.active='';for(let v of Object.values(r)){v.rev=0;v.dirty=true}save();go(1)}
+ }catch{alert('Invalid backup')}
+}
+function disconnect(){S.url=S.key='';save();draw()}
+function connect(){
+ let u=$('url').value.trim(),k=$('key').value.trim()
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)||!k)return alert('Enter the /exec URL and key.')
+ if(u!==S.url)for(let v of Object.values(rec())){v.rev=0;v.dirty=true}
+ S.url=u;S.key=k;save();sync()
+}
+async function sync(){
+ if(!S)return
+ if(failed){try{await new Promise((ok,no)=>{const tx=save();tx.addEventListener('complete',ok);tx.addEventListener('abort',no)})}catch{return}}
+ if(editing()){clearTimeout(timer);timer=setTimeout(sync,3500);return}
+ if(!S.url)return msg('Local only')
+ if(busy){clearTimeout(timer);timer=setTimeout(sync,3500);return}
+ clearTimeout(timer);busy=true
+ let url=S.url,key=S.key,changes={},known={}
+ for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=JSON.parse(JSON.stringify(v))}
+ msg('Syncing…')
+ try{
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000)
+ let out;try{const res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);out=await res.json()}finally{clearTimeout(timeout)}
+
+ if(S.url!==url||S.key!==key)return
+ if(out.error)throw Error(out.error)
+ if(!Array.isArray(out.records)||!Array.isArray(out.conflicts))throw Error('Invalid sync response')
+ if(editing())await new Promise(resolve=>{const check=()=>editing()?setTimeout(check,250):resolve();check()})
+ if(S.url!==url||S.key!==key)return
+ let changed=false
+ for(let [k,rev,data] of out.records){
+ if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k))throw Error()
+ let v=rec()[k]
+ if(v?.dirty&&(!changes[k]||out.conflicts.includes(k))){
+ if(confirm('Both devices changed '+(k==='plan'?'the split':k.startsWith('w-scale-')?'a weigh-in':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
+ }else if(v?.dirty){v.rev=rev;v.dirty=JSON.stringify(v.data)!==JSON.stringify(changes[k].data);continue}
+ rec()[k]={rev,data,dirty:false};changed=true
+ if(k===S.active&&(data.deleted||(data.done&&!v?.data.done)))S.active=''
+ }
+ save();clearTimeout(timer)
+ if(changed&&page!==3)draw()
+ if(changed&&page===3)renderScale()
+ if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
+ else msg('✓ Synced')
+ }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
+ finally{busy=false}
+}
+window.addEventListener('online',sync)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
+function editing(){return document.activeElement?.matches('input:not([type=checkbox]),textarea,select')}
+function keyboardLayout(){const vv=window.visualViewport;document.documentElement.classList.toggle('keyboard',!!(editing()&&vv&&window.innerHeight-vv.height>100))}
+window.visualViewport?.addEventListener('resize',keyboardLayout)
+window.addEventListener('resize',keyboardLayout)
+document.addEventListener('focusin',keyboardLayout)
+document.addEventListener('focusout',()=>setTimeout(keyboardLayout,100))
+if(new URLSearchParams(location.search).has('sl_update'))page=3
+init().then(()=>{if(page===3&&$('refreshInfo')&&new URLSearchParams(location.search).has('sl_update')){
+ $('refreshInfo').textContent='App reloaded from GitHub Pages.'
+ const clean=new URL(location.href);clean.searchParams.delete('sl_update')
+ try{window.history.replaceState(null,'',clean.href)}catch{}
+}}).catch(e=>{msg('Storage unavailable');console.error(e)})
+</script></body></html>
