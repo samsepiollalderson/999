@@ -420,7 +420,7 @@ input,textarea,select{font-size:16px!important}
 #refreshApp{width:100%;min-height:46px;margin-top:8px;color:var(--accent2)}
 #refreshApp:disabled{opacity:.65}
 #refreshInfo{font-size:12px;text-align:center;margin:7px 0}
-.reading time{flex:1}.reading .mini-btn{flex:none;font-size:18px}
+.reading time{flex:1}
 .exercise-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .unilateral-toggle{display:inline-flex;align-items:center;gap:8px;margin:0;padding:8px 10px;min-height:38px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:12px;font-weight:800;cursor:pointer}
 .unilateral-toggle:has(input:checked){color:var(--accent);background:#a3ff1210;border-color:#a3ff1240}
@@ -801,21 +801,38 @@ function exportAllData(){
 }
 
 const format=v=>v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2})
-let undoWeight='',writingKg=false
+let undoWeight='',undoWeightDeadline=0,undoWeightTimer,writingKg=false
+const WEIGHT_UNDO_MS=15000
+function canUndoWeight(id=undoWeight){
+ return !!id&&id.startsWith('w-scale-')&&id===undoWeight&&Date.now()<undoWeightDeadline&&!!rec()[id]&&!rec()[id].data.deleted
+}
+function clearWeightUndo(){
+ clearTimeout(undoWeightTimer)
+ undoWeight='';undoWeightDeadline=0
+}
+function armWeightUndo(id,deadline=Date.now()+WEIGHT_UNDO_MS){
+ clearWeightUndo()
+ if(!id||Date.now()>=deadline)return
+ undoWeight=id;undoWeightDeadline=deadline
+ undoWeightTimer=setTimeout(()=>{
+  if(undoWeight!==id||undoWeightDeadline!==deadline)return
+  clearWeightUndo()
+  if(page===3)renderScale()
+ },Math.max(0,deadline-Date.now()))
+}
 function readings(){
  return Object.entries(rec()).filter(([k,v])=>k.startsWith('w-scale-')&&!v.data.deleted&&Number.isFinite(v.data.kg)&&Number.isFinite(v.data.time)).map(([id,{data:d}])=>({id,kg:d.kg,t:new Date(d.time)})).sort((a,b)=>b.t-a.t||b.id.localeCompare(a.id))
 }
 function renderScale(){
- const data=readings(),last=data.find(r=>r.id===undoWeight)
+ const data=readings(),last=canUndoWeight()?data.find(r=>r.id===undoWeight):null
  $('saveKg').disabled=writingKg
  const delta=data.length>1?(Math.round(data[0].kg*100)-Math.round(data[1].kg*100))/100:null
  $('sinceKg').innerHTML=delta===null?'':'Since last weigh-in<strong class="'+(delta>0?'up':delta<0?'down':'same')+'">'+(delta>0?'+':delta<0?'−':'')+format(Math.abs(delta))+' kg</strong>'
  $('latestKg').textContent=data.length?format(data[0].kg)+' kg':''
  $('notice').innerHTML=last?format(last.kg)+' kg saved <button onclick="undoKg()">Undo</button>':''
- for(const [id,d] of removedKg)if(rec()[id]?.data.deleted)$('notice').innerHTML+='<div>'+format(d.kg)+' kg removed <button data-id="'+html(id)+'" onclick="restoreReading(this.dataset.id)">Undo</button></div>'
  if($('plot').parentElement.open)plotWeights()
 
- $('rows').innerHTML=data.map(({kg,t,id})=>'<div class="reading"><time>'+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).replace(/(\d), /,'$1 ')+'<small>'+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</small></time><strong>'+format(kg)+' kg</strong><button class="mini-btn danger" aria-label="Delete '+format(kg)+' kg" data-id="'+html(id)+'" onclick="removeReading(this.dataset.id)">×</button></div>').join('')
+ $('rows').innerHTML=data.map(({kg,t})=>'<div class="reading"><time>'+t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).replace(/(\d), /,'$1 ')+'<small>'+t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'</small></time><strong>'+format(kg)+' kg</strong></div>').join('')
  if(!data.length)$('rows').innerHTML='<p>No weigh-ins yet.</p>'
 }
 function plotWeights(){
@@ -825,25 +842,18 @@ function plotWeights(){
  const points=a.map(r=>[42+258*(r.t-a[0].t)/Math.max(1,a.at(-1).t-a[0].t),16+100*(hi-r.kg)/(hi-lo)])
  $('plot').innerHTML='<svg viewBox="0 0 315 149" role="img" aria-label="Weight in kilograms over time">'+[hi,(lo+hi)/2,lo].map((n,i)=>'<path stroke="#ffffff21" d="M42 '+(16+i*50)+'h258"/><text x="36" text-anchor="end" y="'+(20+i*50)+'" font-size="10" fill="#adb7c1">'+n+'</text>').join('')+'<polyline fill="none" stroke="#a3ff12" stroke-width="2" points="'+points.join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="#58d6ff"/>').join('')+[a[0],a.at(-1)].map(({t},i)=>'<text x="'+(i?300:42)+'" text-anchor="'+(i?'end':'start')+'" y="140" fill="#adb7c1" font-size="11">'+t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'</text>').join('')+'</svg>'
 }
-const removedKg=new Map()
-function removeReading(id){
- if(writingKg||!id.startsWith('w-scale-')||!rec()[id]||rec()[id].data.deleted)return
- storeWeight(id,{deleted:true},'remove')
-}
-function restoreReading(id){
- const saved=removedKg.get(id)
- if(!writingKg&&saved&&rec()[id]?.data.deleted)storeWeight(id,saved,'restore')
-}
-function storeWeight(id,value,action='add'){
- if(writingKg)return
+function storeWeight(id,value){
+ const undoing=value.deleted===true
+ if(writingKg||!id.startsWith('w-scale-')||(undoing?!canUndoWeight(id):!!rec()[id]))return
  writingKg=true
  $('saveKg').disabled=true
- const old=rec()[id],prior=undoWeight
+ const old=rec()[id],prior=undoWeight,priorDeadline=undoWeightDeadline
  const fail=()=>{
    if(old)rec()[id]=old
    else delete rec()[id]
-   writingKg=false;undoWeight=prior
-   if(page===3){renderScale();$('notice').textContent='Could not save. Try again.'}
+   writingKg=false
+   armWeightUndo(prior,priorDeadline)
+   if(page===3){renderScale();$('notice').insertAdjacentHTML('beforeend','<div>Could not save. Try again.</div>')}
  }
  try{
  put(id,value)
@@ -851,19 +861,16 @@ function storeWeight(id,value,action='add'){
  tx.addEventListener('abort',fail)
  tx.addEventListener('complete',()=>{
  writingKg=false
- if(action==='remove'){
- const snapshot={...old.data}
- removedKg.set(id,snapshot)
- setTimeout(()=>{if(removedKg.get(id)===snapshot){removedKg.delete(id);if(page===3)renderScale()}},10000)
- }else if(action==='restore')removedKg.delete(id)
- else undoWeight=value.deleted?'':id
- if(page===3&&action==='add'&&!value.deleted&&$('kg').value.trim().replace(',','.')!==''&&Number($('kg').value.trim().replace(',','.'))===value.kg){$('kg').value='';$('kg').dataset.last=''}
+ if(undoing)clearWeightUndo()
+ else armWeightUndo(id)
+ if(page===3&&!undoing&&$('kg').value.trim().replace(',','.')!==''&&Number($('kg').value.trim().replace(',','.'))===value.kg){$('kg').value='';$('kg').dataset.last=''}
  if(page===3){renderScale();$('rows').scrollTop=0}
  })
  }catch(e){fail()}
 }
 function undoKg(){
- if(undoWeight&&rec()[undoWeight])storeWeight(undoWeight,{deleted:true})
+ if(canUndoWeight())storeWeight(undoWeight,{deleted:true})
+ else{clearWeightUndo();if(page===3)renderScale()}
 }
 function recordKg(e){
  e?.preventDefault()
