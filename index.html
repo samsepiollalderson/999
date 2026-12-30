@@ -449,6 +449,9 @@ const blank=()=>({reps:'',weight:'',completed:false})
 const WORKOUT_IDLE_MS=30*60*1000
 let workoutClockTimer,finishingWorkout=false
 const validTime=t=>typeof t==='number'&&Number.isFinite(t)&&t>0
+function hasCompletedSets(w){
+ return (w?.list||[]).some(ex=>(ex.sets||[]).some(set=>set.completed===true))
+}
 function workoutIdleAnchor(w){
  return Math.max(0,...[w?.started_at,w?.last_set_activity_at,w?.idle_tracking_since].filter(validTime))
 }
@@ -479,6 +482,11 @@ function scheduleWorkoutClock(){
  if(!w||w.deleted||w.done||finishingWorkout)return
  const anchor=workoutIdleAnchor(w)
  if(!anchor)return
+ // Empty drafts never auto-finish. Update their visible clock without a zero-delay timeout loop.
+ if(!hasCompletedSets(w)){
+  if(page===0)workoutClockTimer=setTimeout(checkWorkoutClock,1000)
+  return
+ }
  const wait=anchor+WORKOUT_IDLE_MS-Date.now()
  workoutClockTimer=setTimeout(checkWorkoutClock,Math.max(0,Math.min(wait,page===0?1000:WORKOUT_IDLE_MS)))
 }
@@ -486,7 +494,7 @@ function checkWorkoutClock(){
  const w=S&&current()
  if(!w||w.deleted||w.done||finishingWorkout)return
  const anchor=workoutIdleAnchor(w)
- if(anchor&&Date.now()-anchor>=WORKOUT_IDLE_MS){finishWorkout(null,true);return}
+ if(hasCompletedSets(w)&&anchor&&Date.now()-anchor>=WORKOUT_IDLE_MS){finishWorkout(null,true);return}
  const duration=$('workoutDuration')
  if(duration)duration.textContent=workoutDurationText(w)
  scheduleWorkoutClock()
@@ -750,7 +758,7 @@ function undoRemoval(){
 function finishWorkout(button=null,automatic=false){
  const id=S.active,w=current()
  if(!w||w.deleted||finishingWorkout||button?.disabled||(automatic&&w.done))return
- if(automatic&&(!workoutIdleAnchor(w)||Date.now()-workoutIdleAnchor(w)<WORKOUT_IDLE_MS))return
+ if(automatic&&(!hasCompletedSets(w)||!workoutIdleAnchor(w)||Date.now()-workoutIdleAnchor(w)<WORKOUT_IDLE_MS))return
  clearUndo()
  finishingWorkout=true
  clearTimeout(workoutClockTimer)
