@@ -427,6 +427,13 @@ input,textarea,select{font-size:16px!important}
 .unilateral-toggle input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
 .unilateral-hint{margin:-3px 0 10px;color:var(--muted);font-size:11px}
 .unilateral-tag{color:var(--accent2);font-size:11px;font-weight:800}
+.set-time{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.2;text-align:right}
+.set-time[hidden]{display:none}
+.workout-time{color:var(--accent2);font-size:12px;font-weight:750;margin-top:4px!important}
+.history-duration{color:var(--accent2);font-size:12px;font-weight:750}
+.resultSet:has(small){flex-wrap:wrap;max-width:100%;white-space:normal}
+.resultSet small{flex-basis:100%;padding-left:5px;font-size:10px;color:var(--muted)}
+
 
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
@@ -439,6 +446,52 @@ let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
 const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
 const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!k.startsWith('w-scale-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
 const blank=()=>({reps:'',weight:'',completed:false})
+const WORKOUT_IDLE_MS=30*60*1000
+let workoutClockTimer,finishingWorkout=false
+const validTime=t=>typeof t==='number'&&Number.isFinite(t)&&t>0
+function workoutIdleAnchor(w){
+ return Math.max(0,...[w?.started_at,w?.last_set_activity_at,w?.idle_tracking_since].filter(validTime))
+}
+function workoutMinutes(w,now=Date.now()){
+ if(!validTime(w?.started_at))return null
+ const end=w.done?w.finished_at:now
+ if(!validTime(end)||end<w.started_at)return null
+ return Math.round((end-w.started_at)/6000)/10
+}
+function workoutDurationText(w,now=Date.now()){
+ const minutes=workoutMinutes(w,now)
+ return minutes===null?'Time unavailable':(w.done?'Duration · ':'Elapsed · ')+minutes.toLocaleString(undefined,{maximumFractionDigits:1})+' min'
+}
+function setTimeText(set){
+ return set.completed&&validTime(set.completed_at)?'Completed '+new Date(set.completed_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):''
+}
+function initializeIdleTracking(){
+ const w=current()
+ if(w&&!w.done&&!w.deleted&&!workoutIdleAnchor(w)){
+  // Legacy draft: begin observing inactivity now, without inventing a start time.
+  put(S.active,{...w,idle_tracking_since:Date.now()})
+  save()
+ }
+}
+function scheduleWorkoutClock(){
+ clearTimeout(workoutClockTimer)
+ const w=S&&current()
+ if(!w||w.deleted||w.done||finishingWorkout)return
+ const anchor=workoutIdleAnchor(w)
+ if(!anchor)return
+ const wait=anchor+WORKOUT_IDLE_MS-Date.now()
+ workoutClockTimer=setTimeout(checkWorkoutClock,Math.max(0,Math.min(wait,page===0?1000:WORKOUT_IDLE_MS)))
+}
+function checkWorkoutClock(){
+ const w=S&&current()
+ if(!w||w.deleted||w.done||finishingWorkout)return
+ const anchor=workoutIdleAnchor(w)
+ if(anchor&&Date.now()-anchor>=WORKOUT_IDLE_MS){finishWorkout(null,true);return}
+ const duration=$('workoutDuration')
+ if(duration)duration.textContent=workoutDurationText(w)
+ scheduleWorkoutClock()
+}
+
 const exerciseKey=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ')
 function unilateralPreference(ex,planData){
  const preferences=planData?.unilateral_preferences
@@ -492,7 +545,7 @@ async function init(){
  if(m.sessionNote||old.some(x=>x.sets.some(s=>s.completed||s.reps||s.weight)))put(S.active='w-'+uid(),{date:m.workoutDate||today(),time:Date.now(),note:m.sessionNote||'',list:old,done:false})
  save()
  }
- draw();sync()
+ initializeIdleTracking();draw();sync()
 }
 function go(i){clearUndo();page=i;draw();window.scrollTo(0,0)}
 function navIcon(i){
@@ -505,10 +558,12 @@ function draw(){
  if(!page&&current())stats()
  if(page===3)renderScale()
  document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
+ scheduleWorkoutClock()
 }
 function stats(){
  let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
  $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+displayVolume(current().list.reduce((n,x)=>n+exerciseVolume(x),0))+' kg volume'
+ if($('workoutDuration'))$('workoutDuration').textContent=workoutDurationText(current())
  const pct=Math.round(100*done.length/Math.max(1,all.length))
  $('bar').style.width=pct+'%'
  $('percent').textContent=pct+'%'
@@ -517,6 +572,7 @@ function stats(){
  let n=x.sets.filter(z=>z.completed).length+'/'+x.sets.length+' sets'
  if($('count'+i))$('count'+i).textContent=n
  if($('detail'+i))$('detail'+i).textContent=x.unilateral===true?n+' per side · '+displayVolume(exerciseVolume(x))+' kg volume':n+' completed'
+ x.sets.forEach((set,j)=>{const el=$('setTime'+i+'-'+j);if(el){el.textContent=setTimeText(set);el.hidden=!el.textContent}})
  })
 }
 function previous(x){
@@ -538,7 +594,7 @@ function displayDate(iso){
  return d.weekday+', '+d.month+' '+d.day+' '+d.year
 }
 function resultRow(x){
- const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg${x.unilateral===true?'/side':''} <i>×</i> ${html(String(z.reps??'')||'—')} reps${x.unilateral===true?'/side':''}</span>`:'').join('')
+ const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg${x.unilateral===true?'/side':''} <i>×</i> ${html(String(z.reps??'')||'—')} reps${x.unilateral===true?'/side':''}${setTimeText(z)?'<small>'+html(setTimeText(z))+'</small>':''}</span>`:'').join('')
  return `<div class="resultRow"><strong>${html(x.name)}</strong>${x.unilateral===true?'<span class="unilateral-tag">Unilateral</span>':''}${chips||'<small>No completed sets</small>'}</div>`
 }
 function dayHead(name,n,total,done=0,date=''){
@@ -571,9 +627,10 @@ function work(){
  <div class="set-grid">`+
  x.sets.map((z,j)=>`<div class="set-row"><span class="set-num">#${j+1}</span><input type="checkbox" class="check" aria-label="Complete set ${j+1}${x.unilateral===true?' on both sides':''}" ${z.completed?'checked':''} onchange="update(${i},${j},'completed',this)">
  ${['reps','weight'].map(k=>`<label><span class="label">${x.unilateral===true?(k==='reps'?'Reps / side':'kg / side'):(k==='reps'?'Reps':'Weight')}</span><input aria-label="${k} ${j+1}${x.unilateral===true?' per side':''}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'${k}')" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
- <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button></div>`).join('')+'</div></div></details>'
- }).join('')+`</div></details><div class="sessiontools"><p id="summary"></p><button class="on" onclick="finishWorkout(this)">Finish workout</button></div>
- <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="current().date=this.value||today();touch();draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="current().note=this.value;touch()"></details>
+ <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button>
+ <small class="set-time" id="setTime${i}-${j}" ${setTimeText(z)?'':'hidden'}>${html(setTimeText(z))}</small></div>`).join('')+'</div></div></details>'
+ }).join('')+`</div></details><div class="sessiontools"><div><p id="summary"></p><p id="workoutDuration" class="workout-time">${html(workoutDurationText(w))}</p></div><button class="on" onclick="finishWorkout(this)">${w.done?'Close workout':'Finish workout'}</button></div>
+ <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="editWorkoutField('date',this.value||today());draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="editWorkoutField('note',this.value)"></details>
  <div class=row><button onclick="reset()">Reset</button>${w.done?'':'<button class=warn onclick="discard()">Discard</button>'}</div>`
 }
 function newSession(i){
@@ -583,18 +640,31 @@ function start(i){dayOpen=true;
  openEx={}
  day=[...new Set(plan().map(x=>x.day))][i]
  const list=plan().filter(x=>x.day===day).map(x=>({...x,unilateral:unilateralPreference(x,rec().plan?.data),sets:Array.from({length:x.n},blank)}))
- put(S.active='w-'+uid(),{list,date:today(),time:Date.now(),note:'',done:false})
+ const now=Date.now()
+ put(S.active='w-'+uid(),{list,date:today(),time:now,started_at:now,last_modified_at:now,note:'',done:false})
  for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{for(const k of ['weight','reps']){
  const t=x.targets?.[k]||[]
  s[k]=(t.length===1?t[0]:t[j])||String(p[j]?.[k]??'')
  }})}
  save();draw()
 }
-function touch(){put(S.active,current());save();if($('bar'))stats()}
+function touch(setActivity=false,now=Date.now()){
+ const w=current()
+ if(!w)return
+ w.last_modified_at=now
+ if(setActivity)w.last_set_activity_at=now
+ put(S.active,w);save();if($('bar'))stats();scheduleWorkoutClock()
+}
+function editWorkoutField(key,value){
+ const w=current()
+ if(!w||w[key]===value)return
+ w[key]=value;touch()
+}
 function setUnilateral(i,checked){
  const ex=current()?.list[i]
  if(!ex)return
  const enabled=checked===true
+ if((ex.unilateral===true)===enabled)return
  ex.unilateral=enabled
  const planData=rec().plan?.data
  if(planData&&!planData.deleted){
@@ -602,7 +672,7 @@ function setUnilateral(i,checked){
   put('plan',{...planData,unilateral_preferences:preferences})
  }
  // Change only this workout; older workout snapshots retain their own mode.
- refreshSets(i)
+ refreshSets(i,false)
 }
 function validSetValue(k,v){
  return k==='reps'?/^\d{0,3}$/.test(v):/^(?:\d{1,3}(?:\.\d{0,2})?|\.\d{1,2})?$/.test(v)
@@ -626,27 +696,38 @@ function validatePaste(e,k){
  if(!validSetValue(k,v.replace(',','.')))e.preventDefault()
 }
 function update(i,j,k,b){
- let s=current().list[i].sets[j]
- if(k==='completed')s.completed=b.checked
- else {let v=b.value.replace(',','.');if(!validSetValue(k,v)){b.value=s[k];return}b.value=s[k]=v}
-
- touch()
+ const set=current()?.list[i]?.sets[j]
+ if(!set)return
+ const now=Date.now()
+ if(k==='completed'){
+  if(!!set.completed===b.checked)return
+  set.completed=b.checked
+  set.completed_at=b.checked?now:null
+ }else{
+  const v=b.value.replace(',','.')
+  if(!validSetValue(k,v)){b.value=set[k];return}
+  b.value=v
+  if(String(set[k]??'')===v)return
+  set[k]=v
+ }
+ set.last_modified_at=now
+ touch(true,now)
 }
 let removed=[],undoTimer
 function clearUndo(){
  removed=[];clearTimeout(undoTimer);$('undoSet').hidden=true
 }
-function refreshSets(i){
+function refreshSets(i,setActivity=true){
  document.querySelectorAll('details[data-ex]').forEach(el=>openEx[el.dataset.ex]=el.open)
  dayOpen=true;openEx[i]=true
  const notes=$('notes')?.open
- touch();draw()
+ touch(setActivity);draw()
  if(notes)$('notes').open=true
 }
 function adjustSets(i,j){
  const a=current()?.list[i]?.sets
  if(!a)return
- if(j<0)a.push({...blank(),...a.at(-1),completed:false})
+ if(j<0)a.push({...blank(),reps:a.at(-1)?.reps??'',weight:a.at(-1)?.weight??'',last_modified_at:Date.now()})
  else{
    if(!a[j])return
    removed.push({id:S.active,i,j,set:a.splice(j,1)[0],a})
@@ -666,35 +747,54 @@ function undoRemoval(){
  refreshSets(r.i)
  if(removed.length)showUndo();else clearUndo()
 }
-function finishWorkout(button){
+function finishWorkout(button=null,automatic=false){
  const id=S.active,w=current()
- if(!w||button.disabled)return
+ if(!w||w.deleted||finishingWorkout||button?.disabled||(automatic&&w.done))return
+ if(automatic&&(!workoutIdleAnchor(w)||Date.now()-workoutIdleAnchor(w)<WORKOUT_IDLE_MS))return
  clearUndo()
- button.disabled=true
- const before=rec()[id]
+ finishingWorkout=true
+ clearTimeout(workoutClockTimer)
+ if(button)button.disabled=true
+ const before=rec()[id],wasSaved=!!w.done
  const rollback=()=>{
-   rec()[id]=before;S.active=id;failed=true
-   button.disabled=false;msg('Save failed · retry Finish')
+   rec()[id]=before;S.active=id;failed=true;finishingWorkout=false
+   if(button)button.disabled=false
+   msg('Save failed · retry Finish')
+   // Do not loop writes immediately after an IndexedDB failure.
+   if(automatic)workoutClockTimer=setTimeout(checkWorkoutClock,60000)
+   else scheduleWorkoutClock()
  }
  try{
-   put(id,{...w,done:true,time:Date.now()});S.active=''
+   if(!wasSaved){
+     const now=Date.now()
+     // The inactive half hour is not training time. Record both the effective finish and the actual automatic closure.
+     const end=automatic?workoutIdleAnchor(w):now
+     put(id,{...w,done:true,time:end,finished_at:end,last_modified_at:now,
+      finish_reason:automatic?'inactivity':'manual',auto_finished_at:automatic?now:null})
+   }
+   // Closing an already saved workout does not modify its record or timestamps.
+   S.active=''
    const tx=save()
    tx.addEventListener('abort',rollback)
    tx.addEventListener('complete',()=>{
-     failed=false
+     failed=false;finishingWorkout=false
      if(!S.active){
-       openEx={};dayOpen=true;go(0)
-       $('app').insertAdjacentHTML('afterbegin','<p role="status" style="color:var(--accent)">Workout saved to History</p>')
+       openEx={};dayOpen=true
+       if(!automatic||page===0){
+        go(0)
+        $('app').insertAdjacentHTML('afterbegin','<p role="status" style="color:var(--accent)">'+(automatic?'Workout saved after 30 min inactivity':wasSaved?'Workout closed':'Workout saved to History')+'</p>')
+       }else if(page===1)draw()
      }
+     scheduleWorkoutClock()
      if(S.url)sync()
      else msg('Local only')
    })
  }catch(e){rollback();console.error(e)}
 }
-function reset(){if(confirm('Clear current sets and note?')){clearUndo();current().list.forEach(x=>x.sets=x.sets.map(blank));current().note='';touch();draw()}}
+function reset(){if(confirm('Clear current sets and note?')){clearUndo();const now=Date.now();current().list.forEach(x=>x.sets=x.sets.map(()=>({...blank(),last_modified_at:now})));current().note='';touch(true,now);draw()}}
 function discard(){if(confirm('Discard this workout on all synced devices?')){clearUndo();put(S.active,{deleted:true});S.active='';save();draw()}}
-function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;save();go(0)}
-function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}</summary><p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
+function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;initializeIdleTracking();save();go(0)}
+function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}${w.done&&workoutMinutes(w)!==null?' · '+html(workoutMinutes(w))+' min':''}</summary>${w.done?'<p class="history-duration">'+html(workoutDurationText(w))+(w.finish_reason==='inactivity'?' · Auto-finished':'')+'</p>':''}<p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
 function commit(list){put('plan',{list,unilateral_preferences:rec().plan?.data.unilateral_preferences||{}});save();go(0)}
 function build(){
  let a=[],columns=['day','exercise','target_sets','weight','reps'],row=0
@@ -762,7 +862,9 @@ function exportExercise(ex,includeSets){
   set_number:i+1,
   weight_kg:exportNumber(set.weight),
   repetitions:exportNumber(set.reps),
-  completed:!!set.completed
+  completed:!!set.completed,
+  completed_at:exportTimestamp(set.completed_at),
+  last_modified_at:exportTimestamp(set.last_modified_at)
  }))
  return result
 }
@@ -773,7 +875,7 @@ function buildAnalysisExport(records,exportedAt=new Date()){
  const planData=active.find(([key])=>key==='plan')?.[1].data
  const split=planData?.list||[]
  return {
-  schema_version:2,
+  schema_version:3,
   exported_at:exportedAt.toISOString(),
   measurement_units:{exercise_weight:'kg',bodyweight:'kg',repetitions:'count'},
   training_split:split.map(ex=>exportExercise({...ex,unilateral:unilateralPreference(ex,planData)},false)),
@@ -781,6 +883,13 @@ function buildAnalysisExport(records,exportedAt=new Date()){
    .sort(newestFirst).map(([, {data:w}])=>({
     date:w.date??null,
     recorded_at:exportTimestamp(w.time),
+    started_at:exportTimestamp(w.started_at),
+    finished_at:exportTimestamp(w.finished_at),
+    last_modified_at:exportTimestamp(w.last_modified_at),
+    last_set_activity_at:exportTimestamp(w.last_set_activity_at),
+    auto_finished_at:exportTimestamp(w.auto_finished_at),
+    finish_reason:w.finish_reason??null,
+    duration_minutes:w.done?workoutMinutes(w):null,
     finished:!!w.done,
     notes:String(w.note??''),
     exercises:(w.list||[]).map(ex=>exportExercise(ex,true))
@@ -977,13 +1086,15 @@ async function sync(){
  save();clearTimeout(timer)
  if(changed&&page!==3)draw()
  if(changed&&page===3)renderScale()
+ scheduleWorkoutClock()
  if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
  else msg('✓ Synced')
  }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
  finally{busy=false}
 }
 window.addEventListener('online',sync)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)sync()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){checkWorkoutClock();sync()}})
+window.addEventListener('pageshow',()=>{if(S)checkWorkoutClock()})
 function editing(){return document.activeElement?.matches('input:not([type=checkbox]),textarea,select')}
 function keyboardLayout(){const vv=window.visualViewport;document.documentElement.classList.toggle('keyboard',!!(editing()&&vv&&window.innerHeight-vv.height>100))}
 window.visualViewport?.addEventListener('resize',keyboardLayout)
