@@ -427,23 +427,20 @@ input,textarea,select{font-size:16px!important}
 .unilateral-toggle input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
 .unilateral-hint{margin:-3px 0 10px;color:var(--muted);font-size:11px}
 .unilateral-tag{color:var(--accent2);font-size:11px;font-weight:800}
-.set-time{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.2;text-align:right}
-.set-time[hidden]{display:none}
 .workout-time{color:var(--accent2);font-size:12px;font-weight:750;margin-top:4px!important}
 .history-duration{color:var(--accent2);font-size:12px;font-weight:750}
-.resultSet:has(small){flex-wrap:wrap;max-width:100%;white-space:normal}
-.resultSet small{flex-basis:100%;padding-left:5px;font-size:10px;color:var(--muted)}
 
 
 
-/* Active workout heat: static gradient layers over smoothly transitioned colours. */
-body.workout-heat{--heat:#84cc16;--heat-rgb:132,204,22;--heat-text:#c4e78f}
-body.workout-heat::before{background:radial-gradient(circle at 90% 10%,rgba(88,214,255,.10),transparent 28rem),#0b0d12}
-body.workout-heat::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background-color:var(--heat);opacity:.15;-webkit-mask-image:radial-gradient(circle at 10% 0%,#000,transparent 30rem);mask-image:radial-gradient(circle at 10% 0%,#000,transparent 30rem);transition:background-color .65s ease}
-body.workout-heat #app>.day-card{background-color:rgba(var(--heat-rgb),.055);border-color:rgba(var(--heat-rgb),.24);transition:background-color .65s ease,border-color .65s ease}
-body.workout-heat #bar{background-color:var(--heat);background-image:linear-gradient(90deg,rgba(255,255,255,.16),transparent 72%,rgba(0,0,0,.12));transition:width .45s ease,background-color .65s ease}
-body.workout-heat .day-card[open] .chev,body.workout-heat .exercise-card[open] .exercise-chevron{background-color:rgba(var(--heat-rgb),.15);border-color:rgba(var(--heat-rgb),.35);color:var(--heat-text);transition:transform .2s ease,background-color .65s ease,border-color .65s ease,color .65s ease}
-@media(prefers-reduced-motion:reduce){body.workout-heat::after,body.workout-heat #app>.day-card,body.workout-heat #bar,body.workout-heat .chev,body.workout-heat .exercise-chevron{transition:none}}
+/* Fixed spatial spectrum; only the clipping edge moves. */
+.day-progress .bar{width:100%;background:linear-gradient(90deg, #a3ff12 0%, #eab308 25%, #f97316 50%, #ef2020 75%, #990f19 100%);border-radius:0;clip-path:inset(0 calc(100% - var(--progress, 0%)) 0 0);transition:clip-path .45s ease}
+.resultRow{display:block;padding:8px 0}
+.resultHeading{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;width:100%;margin-bottom:6px}
+.resultHeading strong{margin:0;min-width:0}
+.resultChips{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.resultSet{height:30px;box-sizing:border-box;flex-wrap:nowrap;white-space:nowrap;padding:4px 9px 4px 4px;gap:6px;line-height:1;font-size:12px}
+.resultSet span{line-height:1;padding:4px 6px}
+@media(prefers-reduced-motion:reduce){.day-progress .bar{transition:none}}
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync(true)">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
@@ -473,9 +470,6 @@ function workoutMinutes(w,now=Date.now()){
 function workoutDurationText(w,now=Date.now()){
  const minutes=workoutMinutes(w,now)
  return minutes===null?'Time unavailable':(w.done?'Duration · ':'Elapsed · ')+minutes.toLocaleString(undefined,{maximumFractionDigits:1})+' min'
-}
-function setTimeText(set){
- return set.completed&&validTime(set.completed_at)?'Completed '+new Date(set.completed_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):''
 }
 function initializeIdleTracking(){
  const w=current()
@@ -573,7 +567,6 @@ function navIcon(i){
 }
 function draw(keepClock=false){
  pendingRender=false
- document.body.classList.toggle('workout-heat',page===0&&!!current())
  $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
  $('app').innerHTML=[work,historyView,null,settings][page]()
  if(!page&&current())stats()
@@ -581,33 +574,19 @@ function draw(keepClock=false){
  document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
  if(!keepClock)scheduleWorkoutClock()
 }
-const HEAT_STOPS=[[132,204,22],[234,179,8],[249,115,22],[220,38,38],[153,15,25]]
-function workoutHeat(fraction){
- const x=Math.max(0,Math.min(1,Number(fraction)||0))*4
- const i=Math.min(3,Math.floor(x)),t=x-i
- return HEAT_STOPS[i].map((v,j)=>Math.round(v+(HEAT_STOPS[i+1][j]-v)*t))
-}
-function applyWorkoutHeat(fraction){
- const rgb=workoutHeat(fraction),style=document.body.style
- style.setProperty('--heat','rgb('+rgb.join(',')+')')
- style.setProperty('--heat-rgb',rgb.join(','))
- style.setProperty('--heat-text','rgb('+rgb.map(v=>Math.round(v*.48+255*.52)).join(',')+')')
-}
 function stats(){
  let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
  $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+displayVolume(current().list.reduce((n,x)=>n+exerciseVolume(x),0))+' kg volume'
  if($('workoutDuration'))$('workoutDuration').textContent=workoutDurationText(current())
  const fraction=Math.min(1,done.length/Math.max(1,all.length))
  const pct=Math.round(100*fraction)
- applyWorkoutHeat(fraction)
- $('bar').style.width=pct+'%'
+ $('bar').style.setProperty('--progress',(fraction*100)+'%')
  $('percent').textContent=pct+'%'
  $('total').textContent=done.length+'/'+all.length+' sets'
  current().list.forEach((x,i)=>{
  let n=x.sets.filter(z=>z.completed).length+'/'+x.sets.length+' sets'
  if($('count'+i))$('count'+i).textContent=n
- if($('detail'+i))$('detail'+i).textContent=x.unilateral===true?n+' per side · '+displayVolume(exerciseVolume(x))+' kg volume':n+' completed'
- x.sets.forEach((set,j)=>{const el=$('setTime'+i+'-'+j);if(el){el.textContent=setTimeText(set);el.hidden=!el.textContent}})
+ if($('detail'+i))$('detail'+i).textContent=x.unilateral===true?n+' · '+displayVolume(exerciseVolume(x))+' kg volume':n+' completed'
  })
 }
 function previous(x){
@@ -629,12 +608,13 @@ function displayDate(iso){
  return d.weekday+', '+d.month+' '+d.day+' '+d.year
 }
 function resultRow(x){
- const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg${x.unilateral===true?'/side':''} <i>×</i> ${html(String(z.reps??'')||'—')} reps${x.unilateral===true?'/side':''}${setTimeText(z)?'<small>'+html(setTimeText(z))+'</small>':''}</span>`:'').join('')
- return `<div class="resultRow"><strong>${html(x.name)}</strong>${x.unilateral===true?'<span class="unilateral-tag">Unilateral</span>':''}${chips||'<small>No completed sets</small>'}</div>`
+ const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg <i>×</i> ${html(String(z.reps??'')||'—')} reps</span>`:'').join('')
+ return `<div class="resultRow"><div class="resultHeading"><strong>${html(x.name)}</strong>${x.unilateral===true?'<span class="unilateral-tag">Unilateral</span>':''}</div><div class="resultChips">${chips||'<small>No completed sets</small>'}</div></div>`
 }
 function dayHead(name,n,total,done=0,date=''){
- const percent=total?Math.round(done*100/total):0
- return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">Last · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="width:${percent}%" ${current()?'id=bar':''}></div></div></summary>`
+ const fraction=total?Math.max(0,Math.min(1,done/total)):0
+ const percent=Math.round(fraction*100)
+ return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">Last · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="--progress:${fraction*100}%" ${current()?'id=bar':''}></div></div></summary>`
 }
 let dayOpen=true
 function work(){
@@ -652,18 +632,18 @@ function work(){
  ${saved?entries.map(resultRow).join(''):list.map(x=>'<p>'+html(x.name)+' · '+x.n+' sets</p>').join('')}
  <div class="row">${saved?`<button class="on" onclick="resume('${last[0]}')">Continue saved workout →</button><button onclick="newSession(${i})">New session · 0%</button>`:`<button class="on" onclick="start(${i})">Start workout →</button>`}</div></div></details>`
  }).join('')||'<button class=on onclick="go(3)">Import split in Settings</button>')
- return `<details class="day-card" ${dayOpen?'open':''} ontoggle="if(this.isConnected)dayOpen=this.open">${dayHead([...new Set(w.list.map(x=>x.day))].join(' / '),w.list.length,0)}<div class="day-body">`+
+ return `<details class="day-card" ${dayOpen?'open':''} ontoggle="if(this.isConnected)dayOpen=this.open">${dayHead([...new Set(w.list.map(x=>x.day))].join(' / '),w.list.length,w.list.flatMap(x=>x.sets).length,w.list.flatMap(x=>x.sets).filter(z=>z.completed).length)}<div class="day-body">`+
  w.list.map((x,i)=>{
  const prev=previous(x)
  return `<details class="exercise-card" data-ex="${i}" ${(openEx[i]??i===0)?'open':''}><summary class="exercise-top"><div><div class="exercise-title-row"><span class="exercise-chevron"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span>${html(x.name)}</span><span class="pill" id="count${i}"></span></div><small id="detail${i}"></small></div></summary>
  <div class="exercise-body"><div class="exercise-tools"><button class="mini-btn" aria-label="Add set" onclick="adjustSets(${i},-1)">+</button>
  <label class="unilateral-toggle"><input type="checkbox" ${x.unilateral===true?'checked':''} onchange="setUnilateral(${i},this.checked)">Unilateral</label></div>
- ${x.unilateral===true?'<p class="unilateral-hint">Log values per side. Complete a set after both sides.</p>':''}
+ 
  <div class="set-grid">`+
  x.sets.map((z,j)=>`<div class="set-row"><span class="set-num">#${j+1}</span><input type="checkbox" class="check" aria-label="Complete set ${j+1}${x.unilateral===true?' on both sides':''}" ${z.completed?'checked':''} onchange="update(${i},${j},'completed',this)">
- ${['reps','weight'].map(k=>`<label><span class="label">${x.unilateral===true?(k==='reps'?'Reps / side':'kg / side'):(k==='reps'?'Reps':'Weight')}</span><input aria-label="${k} ${j+1}${x.unilateral===true?' per side':''}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'${k}')" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
+ ${['reps','weight'].map(k=>`<label><span class="label">${k==='reps'?'Reps':'Weight'}</span><input aria-label="${k} ${j+1}${x.unilateral===true?' per side':''}" maxlength="${k==='reps'?3:6}" title="${k==='reps'?'0–999 reps':'0–999.99 kg'}" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'${k}')" onpaste="validatePaste(event,'${k}')" inputmode="${k==='weight'?'decimal':'numeric'}" value="${html(z[k])}" onfocus="this.select()" oninput="update(${i},${j},'${k}',this)"><small class="last">Last ${html(String(prev[j]?.[k]??'')||'—')}${k==='weight'&&String(prev[j]?.weight??'')?' kg':''}</small></label>`).join('')}
  <button class="mini-btn danger" aria-label="Remove set" onclick="adjustSets(${i},${j})">−</button>
- <small class="set-time" id="setTime${i}-${j}" ${setTimeText(z)?'':'hidden'}>${html(setTimeText(z))}</small></div>`).join('')+'</div></div></details>'
+ </div>`).join('')+'</div></div></details>'
  }).join('')+`</div></details><div class="sessiontools"><div><p id="summary"></p><p id="workoutDuration" class="workout-time">${html(workoutDurationText(w))}</p></div><button class="on" onclick="finishWorkout(this)">${w.done?'Close workout':'Finish workout'}</button></div>
  <details id=notes><summary>${displayDate(w.date)} · Date & notes</summary><label class="datePick">${displayDate(w.date)} · Change date<input aria-label="Change workout date" type=date value="${html(w.date)}" onchange="editWorkoutField('date',this.value||today());draw();document.getElementById('notes').open=true"></label><input placeholder="Workout note" value="${html(w.note)}" oninput="editWorkoutField('note',this.value)"></details>
  <div class=row><button onclick="reset()">Reset</button>${w.done?'':'<button class=warn onclick="discard()">Discard</button>'}</div>`
@@ -829,7 +809,7 @@ function finishWorkout(button=null,automatic=false){
 function reset(){if(confirm('Clear current sets and note?')){clearUndo();const now=Date.now();current().list.forEach(x=>x.sets=x.sets.map(()=>({...blank(),last_modified_at:now})));current().note='';touch(true,now);draw()}}
 function discard(){if(confirm('Discard this workout on all synced devices?')){clearUndo();put(S.active,{deleted:true});S.active='';save();draw()}}
 function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;initializeIdleTracking();save();go(0)}
-function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}${w.done&&workoutMinutes(w)!==null?' · '+html(workoutMinutes(w))+' min':''}</summary>${w.done?'<p class="history-duration">'+html(workoutDurationText(w))+(w.finish_reason==='inactivity'?' · Auto-finished':'')+'</p>':''}<p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
+function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}${w.done&&workoutMinutes(w)!==null?' · '+html(workoutMinutes(w))+' min':''}</summary>${w.done&&w.finish_reason==='inactivity'?'<p class="history-duration">Auto-finished</p>':''}<p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
 function commit(list){put('plan',{list,unilateral_preferences:rec().plan?.data.unilateral_preferences||{}});save();go(0)}
 function build(){
  let a=[],columns=['day','exercise','target_sets','weight','reps'],row=0
