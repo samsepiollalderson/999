@@ -435,8 +435,17 @@ input,textarea,select{font-size:16px!important}
 .resultSet small{flex-basis:100%;padding-left:5px;font-size:10px;color:var(--muted)}
 
 
+
+/* Active workout heat: static gradient layers over smoothly transitioned colours. */
+body.workout-heat{--heat:#84cc16;--heat-rgb:132,204,22;--heat-text:#c4e78f}
+body.workout-heat::before{background:radial-gradient(circle at 90% 10%,rgba(88,214,255,.10),transparent 28rem),#0b0d12}
+body.workout-heat::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background-color:var(--heat);opacity:.15;-webkit-mask-image:radial-gradient(circle at 10% 0%,#000,transparent 30rem);mask-image:radial-gradient(circle at 10% 0%,#000,transparent 30rem);transition:background-color .65s ease}
+body.workout-heat #app>.day-card{background-color:rgba(var(--heat-rgb),.055);border-color:rgba(var(--heat-rgb),.24);transition:background-color .65s ease,border-color .65s ease}
+body.workout-heat #bar{background-color:var(--heat);background-image:linear-gradient(90deg,rgba(255,255,255,.16),transparent 72%,rgba(0,0,0,.12));transition:width .45s ease,background-color .65s ease}
+body.workout-heat .day-card[open] .chev,body.workout-heat .exercise-card[open] .exercise-chevron{background-color:rgba(var(--heat-rgb),.15);border-color:rgba(var(--heat-rgb),.35);color:var(--heat-text);transition:transform .2s ease,background-color .65s ease,border-color .65s ease,color .65s ease}
+@media(prefers-reduced-motion:reduce){body.workout-heat::after,body.workout-heat #app>.day-card,body.workout-heat #bar,body.workout-heat .chev,body.workout-heat .exercise-chevron{transition:none}}
 </style></head><body>
-<header><b>Split<em>Log</em></b><button id=status onclick="sync()">Loading…</button></header>
+<header><b>Split<em>Log</em></b><button id=status onclick="sync(true)">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
 <script>
 'use strict'
@@ -519,16 +528,18 @@ function put(k,data){rec()[k]={rev:rec()[k]?.rev||0,data,dirty:true}}
 function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 function store(mode='readonly'){return db.transaction('meta',mode).objectStore('meta')}
 function msg(t){$('status').textContent=t}
-function save(){
+function save(syncCommit=false){
  version++
- const o=store('readwrite')
- o.transaction.onabort=()=>{failed=true;msg('Save failed! Back up now')}
- o.put({key:'split-v2',value:S})
- const savedVersion=version
- o.transaction.addEventListener('complete',()=>{if(savedVersion===version)failed=false})
- if(!failed)msg(S.url?'Sync pending':'Local only')
- clearTimeout(timer);if(S.url)timer=setTimeout(sync,3500)
- return o.transaction
+ const o=store('readwrite'),tx=o.transaction,savedVersion=version
+ lastLocalWrite=new Promise((resolve,reject)=>{
+  tx.addEventListener('complete',()=>{if(savedVersion===version)failed=false;resolve()})
+  tx.addEventListener('abort',()=>{failed=true;msg('Save failed! Back up now');reject(tx.error||Error('Storage write aborted'))})
+ })
+ // Keep the promise available for sync to await, but avoid an unhandled rejection.
+ lastLocalWrite.catch(()=>{})
+ try{o.put({key:'split-v2',value:S})}catch(e){failed=true;try{tx.abort()}catch{};msg('Save failed! Back up now');throw e}
+ if(!syncCommit)localSyncChanged()
+ return tx
 }
 async function init(){
  const op=indexedDB.open('SplitLogIndexedDB')
@@ -560,19 +571,35 @@ function navIcon(i){
  const paths=['M3 9v6m3-9v12m3-6h6m3-6v12m3-9v6','M3 12a9 9 0 1 0 3-7M3 3v5h5m4-1v5l4 2','M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z','M12 3l2 3 4 1 2 4-2 4-4 2-2 4-3-4-4-2-2-4 2-4 4-1zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8']
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
 }
-function draw(){
+function draw(keepClock=false){
+ pendingRender=false
+ document.body.classList.toggle('workout-heat',page===0&&!!current())
  $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
  $('app').innerHTML=[work,historyView,null,settings][page]()
  if(!page&&current())stats()
  if(page===3)renderScale()
  document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
- scheduleWorkoutClock()
+ if(!keepClock)scheduleWorkoutClock()
+}
+const HEAT_STOPS=[[132,204,22],[234,179,8],[249,115,22],[220,38,38],[153,15,25]]
+function workoutHeat(fraction){
+ const x=Math.max(0,Math.min(1,Number(fraction)||0))*4
+ const i=Math.min(3,Math.floor(x)),t=x-i
+ return HEAT_STOPS[i].map((v,j)=>Math.round(v+(HEAT_STOPS[i+1][j]-v)*t))
+}
+function applyWorkoutHeat(fraction){
+ const rgb=workoutHeat(fraction),style=document.body.style
+ style.setProperty('--heat','rgb('+rgb.join(',')+')')
+ style.setProperty('--heat-rgb',rgb.join(','))
+ style.setProperty('--heat-text','rgb('+rgb.map(v=>Math.round(v*.48+255*.52)).join(',')+')')
 }
 function stats(){
  let all=current().list.flatMap(x=>x.sets),done=all.filter(s=>s.completed)
  $('summary').textContent=done.length+' / '+all.length+' sets  ·  '+displayVolume(current().list.reduce((n,x)=>n+exerciseVolume(x),0))+' kg volume'
  if($('workoutDuration'))$('workoutDuration').textContent=workoutDurationText(current())
- const pct=Math.round(100*done.length/Math.max(1,all.length))
+ const fraction=Math.min(1,done.length/Math.max(1,all.length))
+ const pct=Math.round(100*fraction)
+ applyWorkoutHeat(fraction)
  $('bar').style.width=pct+'%'
  $('percent').textContent=pct+'%'
  $('total').textContent=done.length+'/'+all.length+' sets'
@@ -1055,60 +1082,260 @@ async function restore(f){
  if(confirm('Replace local records with this backup?')){S.r=r;S.active='';for(let v of Object.values(r)){v.rev=0;v.dirty=true}save();go(1)}
  }catch{alert('Invalid backup')}
 }
-function disconnect(){S.url=S.key='';save();draw()}
+function disconnect(){resetSyncConnection();S.url=S.key='';save();draw()}
 function connect(){
  let u=$('url').value.trim(),k=$('key').value.trim()
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)||!k)return alert('Enter the /exec URL and key.')
  if(u!==S.url)for(let v of Object.values(rec())){v.rev=0;v.dirty=true}
- S.url=u;S.key=k;save();sync()
+ resetSyncConnection();S.url=u;S.key=k;save();sync(true)
 }
-async function sync(){
- if(!S)return
- if(failed){try{await new Promise((ok,no)=>{const tx=save();tx.addEventListener('complete',ok);tx.addEventListener('abort',no)})}catch{return}}
- if(editing()){clearTimeout(timer);timer=setTimeout(sync,3500);return}
- if(!S.url)return msg('Local only')
- if(busy){clearTimeout(timer);timer=setTimeout(sync,3500);return}
- clearTimeout(timer);busy=true
- let url=S.url,key=S.key,changes={},known={}
- for(let [k,v] of Object.entries(rec())){known[k]=v.rev;if(v.dirty)changes[k]=JSON.parse(JSON.stringify(v))}
- msg('Syncing…')
- try{
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000)
- let out;try{const res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:controller.signal});if(!res.ok)throw Error('HTTP '+res.status);out=await res.json()}finally{clearTimeout(timeout)}
-
- if(S.url!==url||S.key!==key)return
- if(out.error)throw Error(out.error)
- if(!Array.isArray(out.records)||!Array.isArray(out.conflicts))throw Error('Invalid sync response')
- if(editing())await new Promise(resolve=>{const check=()=>editing()?setTimeout(check,250):resolve();check()})
- if(S.url!==url||S.key!==key)return
- let changed=false
- for(let [k,rev,data] of out.records){
- if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k))throw Error()
- let v=rec()[k]
- if(v?.dirty&&(!changes[k]||out.conflicts.includes(k))){
- if(confirm('Both devices changed '+(k==='plan'?'the split':k.startsWith('w-scale-')?'a weigh-in':'a workout')+'. OK keeps this device’s version and replaces the cloud copy. Cancel loads the cloud copy and replaces local edits.')){v.rev=rev;continue}
- }else if(v?.dirty){v.rev=rev;v.dirty=JSON.stringify(v.data)!==JSON.stringify(changes[k].data);continue}
- rec()[k]={rev,data,dirty:false};changed=true
- if(k===S.active&&(data.deleted||(data.done&&!v?.data.done)))S.active=''
+const SYNC_BASE=3500,SYNC_MAX=60000,SYNC_TIMEOUT=30000,ACK_LIMIT=3
+let syncEpoch=0,syncAgain=false,syncManualAgain=false,syncController=null,syncStarted=0,lastWake=0
+let retryCount=0,retryNotBefore=0,syncBlock='',syncState='pending',pendingRender=false,lastSyncSuccess=0
+let lastLocalWrite=Promise.resolve(), missingAcks=new Map(), conflictsHeld=new Map()
+const connected=()=>!!S?.url, online=()=>navigator.onLine!==false, visible=()=>!document.hidden
+const dirtyRecords=()=>Object.entries(rec()).filter(([,v])=>v.dirty)
+const recordSignature=v=>JSON.stringify([v.rev,v.data])
+const sameData=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+function stopSyncTimer(){clearTimeout(timer);timer=null}
+function setSyncStatus(state,label){
+ syncState=state;msg(label)
+ const el=$('status');if(el){el.dataset.syncState=state;el.setAttribute('aria-label',label)}
+}
+function describeSync(){
+ if(!connected())return setSyncStatus('local','Local only')
+ if(failed)return setSyncStatus('error','Save failed · back up now')
+ if(!online())return setSyncStatus('offline','Offline')
+ if(busy)return setSyncStatus('syncing','Syncing…')
+ if(syncBlock)return setSyncStatus('error',syncBlock)
+ const dirty=dirtyRecords()
+ if(dirty.some(([k,v])=>conflictsHeld.has(k)&&v.dirty))return setSyncStatus('conflict','Conflict · tap to review')
+ if(dirty.some(([k,v])=>missingAcks.get(k)?.signature===recordSignature(v)&&missingAcks.get(k).count>=ACK_LIMIT))return setSyncStatus('error','No acknowledgment · tap to retry')
+ if(dirty.some(([k,v])=>!validUpload(k,v)))return setSyncStatus('error','Oversized or invalid record')
+ if(retryCount)return setSyncStatus('pending','Pending · retrying')
+ if(dirty.length||!lastSyncSuccess)return setSyncStatus('pending','Sync pending')
+ setSyncStatus('synced','✓ Synced')
+}
+function scheduleSync(delay=SYNC_BASE,debounce=false){
+ if(!connected()||!online()||!visible()||syncBlock)return
+ if(busy){syncAgain=true;return}
+ if(timer!=null&&!debounce)return
+ stopSyncTimer()
+ timer=setTimeout(()=>{timer=null;sync()},Math.max(delay,retryNotBefore-Date.now(),0))
+}
+function retryDelay(){
+ retryCount++
+ const cap=Math.min(SYNC_MAX,SYNC_BASE*2**Math.min(retryCount-1,10))
+ return Math.round(cap*(0.75+Math.random()*0.25))
+}
+function resetBackoff(){retryCount=0;retryNotBefore=0}
+function resetSyncConnection(){
+ syncEpoch++;stopSyncTimer();syncController?.abort();resetBackoff()
+ syncBlock='';lastSyncSuccess=0;missingAcks.clear();conflictsHeld.clear()
+ syncAgain=false;syncManualAgain=false
+}
+function validUpload(k,v){
+ return /^(plan|w-[a-zA-Z0-9-]+)$/.test(k)&&Number.isInteger(v.rev)&&v.rev>=0&&v.data&&typeof v.data==='object'&&JSON.stringify(v.data).length<=48000
+}
+function eligibleDirty(){
+ return dirtyRecords().some(([k,v])=>validUpload(k,v)&&!conflictsHeld.has(k)&&!(missingAcks.get(k)?.signature===recordSignature(v)&&missingAcks.get(k).count>=ACK_LIMIT))
+}
+function localSyncChanged(){
+ if(!connected()){stopSyncTimer();describeSync();return}
+ if(!busy)describeSync()
+ if(eligibleDirty()||!lastSyncSuccess)scheduleSync(SYNC_BASE,true)
+}
+function syncError(message,permanent=false){return Object.assign(new Error(message),{permanent})}
+function parseSyncResponse(out){
+ if(out?.error){
+  const error=String(out.error)
+  if(/wrong key|unauthori[sz]ed|forbidden/i.test(error))throw syncError('Wrong key · check Settings',true)
+  if(/invalid|oversized|too large/i.test(error))throw syncError('Invalid or oversized record',true)
+  throw syncError('Server error · retrying')
  }
- save();clearTimeout(timer)
- if(changed&&page!==3)draw()
- if(changed&&page===3)renderScale()
- scheduleWorkoutClock()
- if(Object.values(rec()).some(v=>v.dirty))timer=setTimeout(sync,3500)
- else msg('✓ Synced')
- }catch(e){msg(e.message==='Wrong key'?'Wrong key':'Retry sync');console.warn(e)}
- finally{busy=false}
+ if(!Array.isArray(out?.records)||!Array.isArray(out?.conflicts))throw syncError('Invalid sync response · tap to retry',true)
+ const seen=new Set()
+ for(const row of out.records){
+  if(!Array.isArray(row)||row.length!==3)throw syncError('Invalid sync response · tap to retry',true)
+  const [k,rev,data]=row
+  if(typeof k!=='string'||!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k)||seen.has(k)||!Number.isInteger(rev)||rev<1||!data||typeof data!=='object'||Array.isArray(data)||(!data.deleted&&!Array.isArray(data.list)))throw syncError('Invalid sync record · tap to retry',true)
+  seen.add(k)
+ }
+ if(out.conflicts.some(k=>typeof k!=='string'))throw syncError('Invalid conflict response · tap to retry',true)
+ return seen
 }
-window.addEventListener('online',sync)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){checkWorkoutClock();sync()}})
-window.addEventListener('pageshow',()=>{if(S)checkWorkoutClock()})
+function refreshSyncUI(activeChanged,changed){
+ if(!changed)return
+ if(activeChanged&&page!==0)scheduleWorkoutClock()
+ if(page===3){if($('rows'))renderScale();return}
+ if(page===0&&activeChanged){
+  // A remote structural change must not leave old positional set handlers attached.
+  // Refresh this screen before another input event can target stale indices.
+  clearUndo();draw();return
+ }
+ if(editing()){pendingRender=true;return}
+ draw(true)
+}
+function flushDeferredRender(){
+ if(pendingRender&&!editing()&&visible()&&page!==3){pendingRender=false;draw(true)}
+}
+function wakeSync(){
+ if(!connected())return
+ if(!online()){stopSyncTimer();describeSync();return}
+ if(!visible())return
+ const now=Date.now()
+ if(busy){
+  if(now-syncStarted>=SYNC_TIMEOUT&&syncController){syncAgain=true;syncController.abort()}
+  return
+ }
+ // pageshow/visibilitychange/online often fire together on iOS.
+ if(now-lastWake<1000&&!retryCount)return
+ lastWake=now;retryNotBefore=0
+ flushDeferredRender()
+ if(!syncBlock)sync()
+ else describeSync()
+}
+async function sync(manual=false){
+ if(!S)return
+ if(!connected()){stopSyncTimer();describeSync();return}
+ if(manual){syncBlock='';resetBackoff();missingAcks.clear();if(editing())document.activeElement?.blur()}
+ if(!online()){stopSyncTimer();describeSync();return}
+ if(!visible()&&!manual){stopSyncTimer();return}
+ if(busy){if(manual){syncManualAgain=true;syncAgain=true}return}
+ if(syncBlock){describeSync();return}
+ if(!manual&&retryNotBefore>Date.now()){scheduleSync(0);return}
+ stopSyncTimer();busy=true;syncAgain=false;syncManualAgain=false;syncStarted=Date.now();lastWake=syncStarted
+ const epoch=syncEpoch,url=S.url,key=S.key
+ const sameConnection=()=>epoch===syncEpoch&&url===S.url&&key===S.key
+ let retry=false
+ setSyncStatus('syncing','Syncing…')
+ try{
+  // Never upload optimistic memory changes before the IndexedDB transaction commits.
+  if(failed)save(true)
+  let durable=false
+  for(let i=0;i<4;i++){
+   const write=lastLocalWrite
+   await write
+   if(write===lastLocalWrite){durable=true;break}
+  }
+  if(!sameConnection())return
+  if(!durable){retry=true;return}
+  if(failed)throw syncError('Save failed · back up now')
+  const changes={},known={},sentSignatures={}
+  for(const [k,v] of Object.entries(rec())){
+   if(!v.dirty){known[k]=v.rev;continue}
+   if(!validUpload(k,v))continue
+   const sig=recordSignature(v),missing=missingAcks.get(k)
+   if(missing&&missing.signature!==sig)missingAcks.delete(k)
+   if(!manual&&(conflictsHeld.has(k)||missing?.signature===sig&&missing.count>=ACK_LIMIT)){
+    // A held conflict or missing acknowledgment is never resent in an automatic loop.
+    const held=conflictsHeld.get(k)
+    if(held)known[k]=held.rev
+    continue
+   }
+   changes[k]=JSON.parse(JSON.stringify(v));sentSignatures[k]=sig
+   // Omit dirty revisions from known so identical/idempotent writes are echoed.
+  }
+  const controller=new AbortController();syncController=controller
+  const timeout=setTimeout(()=>controller.abort(),SYNC_TIMEOUT)
+  let out
+  try{
+   const res=await fetch(url,{method:'POST',credentials:'omit',body:JSON.stringify({key,known,changes}),signal:controller.signal})
+   if(!res.ok){
+    if([400,401,403,404,405,410,413,422].includes(res.status))throw syncError('Sync error '+res.status+' · check Settings',true)
+    throw syncError('Server error '+res.status+' · retrying')
+   }
+   try{out=await res.json()}catch(e){if(e.name==='AbortError')throw e;throw syncError('Invalid server reply · retrying')}
+  }finally{clearTimeout(timeout);if(syncController===controller)syncController=null}
+  if(!sameConnection())return
+  const seen=parseSyncResponse(out),serverConflicts=new Set(out.conflicts)
+  for(const [k,rev] of out.records)if(rec()[k]&&!rec()[k].dirty&&rev<rec()[k].rev)throw syncError('Cloud revision went backwards · check Sheets',true)
+  let changed=false,activeChanged=false,commit=false
+  const acked=[]
+  for(const [k,rev,data] of out.records){
+   const v=rec()[k],sent=changes[k],prior=missingAcks.get(k)
+   // Ignore stale server revisions. A later local request or edit must win over a stale reply.
+   const expected=sent||prior?.sent
+   if(expected&&v?.dirty&&rev>=v.rev&&!serverConflicts.has(k)&&sameData(data,expected.data)){
+    v.rev=rev;v.dirty=!sameData(v.data,expected.data);commit=true
+    acked.push([k,v,rev]);missingAcks.delete(k);conflictsHeld.delete(k)
+    continue
+   }
+   if(v?.dirty){
+    conflictsHeld.set(k,{rev,data})
+    // Automatic sync never discards local changes, never blocks on a dialog.
+    // A deliberate status-button tap is required to review a true conflict.
+    if(!manual||editing()||!visible())continue
+    const label=k==='plan'?'training split':k.startsWith('w-scale-')?'weigh-in':'workout'
+    if(confirm('Conflict: '+label+'. Keep this device’s data and replace the Google Sheets version? Cancel leaves both unchanged.')){
+     v.rev=rev;commit=true;conflictsHeld.delete(k);missingAcks.delete(k);retry=true;continue
+    }
+    if(!confirm('Use the Google Sheets version instead? This explicitly replaces the local unsynced '+label+'. Cancel keeps both versions unchanged.'))continue
+   }else if(v&&rev===v.rev&&sameData(v.data,data))continue
+   const wasActive=k===S.active
+   rec()[k]={rev,data,dirty:false};commit=true;changed=true
+   conflictsHeld.delete(k);missingAcks.delete(k)
+   if(wasActive){
+    activeChanged=true
+    if(data.deleted||(data.done&&!v?.data.done))S.active=''
+   }
+   if(k==='plan'&&page===0&&!current())activeChanged=true
+  }
+  for(const [k,sent] of Object.entries(changes)){
+   if(seen.has(k))continue
+   if(!rec()[k]?.dirty)continue
+   const sig=sentSignatures[k],old=missingAcks.get(k)
+   missingAcks.set(k,{signature:sig,count:old?.signature===sig?old.count+1:1,sent})
+  }
+  if(commit){
+   // Apply structural remote updates to the visible workout before yielding to input.
+   try{save(true);refreshSyncUI(activeChanged,changed);await lastLocalWrite}
+   catch(e){
+    // If the acknowledgement commit fails, keep acknowledged local records dirty.
+    // A subsequent idempotent upload/readback is safe even if Sheets already saved them.
+    for(const [k,v,rev] of acked)if(rec()[k]===v&&v.rev===rev)v.dirty=true
+    throw e
+   }
+  }
+  if(!sameConnection())return
+  lastSyncSuccess=Date.now();resetBackoff()
+  const waiting=Object.entries(changes).some(([k])=>!seen.has(k)&&rec()[k]?.dirty&&!conflictsHeld.has(k))
+  if(waiting&&eligibleDirty()){
+   retryCount=Math.max(0,...Array.from(missingAcks.values(),x=>x.count-1))
+   retry=true;retryNotBefore=Date.now()+retryDelay()
+  }else if(eligibleDirty())retry=true
+ }catch(e){
+  if(!sameConnection())return
+  if(e.permanent){syncBlock=e.message;resetBackoff()}
+  else if(online()){
+   retry=true;retryNotBefore=Date.now()+retryDelay()
+  }
+  console.warn('SplitLog sync:',e.message||e.name||'error')
+ }finally{
+  busy=false;syncController=null
+  const again=syncAgain,manualAgain=syncManualAgain;syncAgain=false;syncManualAgain=false
+  if(!sameConnection()){
+   describeSync();if(connected()&&visible()&&online())scheduleSync(0,true)
+  }else{
+   describeSync()
+   if(manualAgain&&visible()&&online()){stopSyncTimer();timer=setTimeout(()=>{timer=null;sync(true)},0)}
+   else if((retry||again&&eligibleDirty())&&!syncBlock)scheduleSync(retryNotBefore>Date.now()?0:SYNC_BASE)
+  }
+ }
+}
+window.addEventListener('online',wakeSync)
+window.addEventListener('offline',()=>{lastWake=0;stopSyncTimer();syncController?.abort();if(connected())setSyncStatus('offline','Offline')})
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){stopSyncTimer();return}
+ if(S){checkWorkoutClock();wakeSync()}
+})
+window.addEventListener('pageshow',()=>{if(S){checkWorkoutClock();wakeSync()}})
 function editing(){return document.activeElement?.matches('input:not([type=checkbox]),textarea,select')}
 function keyboardLayout(){const vv=window.visualViewport;document.documentElement.classList.toggle('keyboard',!!(editing()&&vv&&window.innerHeight-vv.height>100))}
 window.visualViewport?.addEventListener('resize',keyboardLayout)
 window.addEventListener('resize',keyboardLayout)
 document.addEventListener('focusin',keyboardLayout)
-document.addEventListener('focusout',()=>setTimeout(keyboardLayout,100))
+document.addEventListener('focusout',()=>setTimeout(()=>{keyboardLayout();flushDeferredRender()},100))
 if(new URLSearchParams(location.search).has('sl_update'))page=3
 init().then(()=>{if(page===3&&$('refreshInfo')&&new URLSearchParams(location.search).has('sl_update')){
  $('refreshInfo').textContent='App reloaded from GitHub Pages.'
