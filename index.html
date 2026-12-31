@@ -441,6 +441,36 @@ input,textarea,select{font-size:16px!important}
 .resultSet{height:30px;box-sizing:border-box;flex-wrap:nowrap;white-space:nowrap;padding:4px 9px 4px 4px;gap:6px;line-height:1;font-size:12px}
 .resultSet span{line-height:1;padding:4px 6px}
 @media(prefers-reduced-motion:reduce){.day-progress .bar{transition:none}}
+
+/* Hex Core — isolated black industrial instrument panel. */
+.hexMenu{display:flex;justify-content:space-between;align-items:center;width:100%;padding:14px 15px;margin:0 0 12px;background:#191c20;border:1px solid var(--line);border-radius:14px;color:var(--text);font-weight:750;text-align:left}
+.hexMenu span:last-child{color:var(--muted);font-size:20px;line-height:1}
+.hexScreen{max-width:560px;margin:0 auto}
+.hexHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.hexHead h2{margin:0}.hexHead button{padding:8px 12px;font-size:12px;white-space:nowrap}
+.hexScreen .hexStage{background:#080a0c;border:1px solid #292e34;border-radius:18px;padding:16px 14px 14px;overflow:hidden}
+.hexState{text-align:center;font-size:11px;font-weight:850;letter-spacing:1.7px;min-height:16px;transition:color .65s ease}
+.hexCoreSvg{display:block;width:100%;max-width:420px;height:auto;margin:0 auto;overflow:visible}
+.hexCoreSvg g,.hexCoreSvg path,.hexCoreSvg circle{transition:stroke .7s ease,stroke-dasharray .65s ease,opacity .65s ease,fill .7s ease}
+.hexMetrics{display:grid;gap:12px}.hexWeight{text-align:center;display:grid;gap:3px}
+.hexMetrics span{display:block;color:var(--muted);font-size:11px;font-weight:750;letter-spacing:.25px}
+.hexWeight strong{font-size:32px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.hexWeight small,.hexMeta,.hexBenchmark small,.hexFrequency small{font-size:11px;color:var(--muted);line-height:1.5}
+.hexMassGrid,.hexTriple{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:center}
+.hexTriple{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hexMassGrid>div,.hexTriple>div{min-width:0;padding:10px 4px;background:#111418;border:1px solid #23282e;border-radius:12px;display:grid;align-content:center;gap:5px}
+.hexMassGrid strong,.hexTriple strong{font-size:17px;font-weight:850;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hexTriple .hexUnknown{font-size:10px;line-height:1.3;color:var(--muted)}
+.hexMeta{margin:0;text-align:center}
+.hexSetup{margin-top:13px}.hexSetup p{font-size:12px;line-height:1.5}
+.hexBenchmark{padding:10px 0;border-bottom:1px solid var(--line)}
+.hexBenchmark label,.hexFrequency label{color:var(--muted);font-size:11px;font-weight:750}
+.hexBenchmark input,.hexFrequency input{width:100%;min-width:0;margin:4px 0 7px}
+.hexInputGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.hexBenchmark .hexCheck{display:flex;align-items:center;gap:8px;margin:4px 0 7px}
+.hexCheck input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.hexFeedback{min-height:18px;margin:6px 0 0;color:var(--muted)}.hexFrequency{margin:14px 0}
+@media(prefers-reduced-motion:reduce){.hexCoreSvg g,.hexCoreSvg path,.hexCoreSvg circle,.hexState{transition:none}}
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync(true)">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
@@ -450,10 +480,84 @@ const $=id=>document.getElementById(id), html=s=>String(s??'').replaceAll('&','&
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join(''), today=()=>{let d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 let openEx={},db,S,page=0,day='',busy=false,timer,version=0,failed=false
 const rec=()=>S.r, plan=()=>rec().plan?.data.list||[], current=()=>rec()[S.active]?.data
-const sessions=()=>Object.entries(rec()).filter(([k,v])=>k.startsWith('w-')&&!k.startsWith('w-scale-')&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
+const sessions=()=>Object.entries(rec()).filter(([k,v])=>isWorkoutRecord(k,v.data)&&!v.data.deleted).sort((a,b)=>b[1].data.date.localeCompare(a[1].data.date)||b[1].data.time-a[1].data.time)
+// Cycle records use the existing revisioned backend. Closure markers are immutable,
+// deterministic and distinct from workout history; only explicitly assigned sessions count.
+const isCycleRecord=(key,data)=>key.startsWith('w-cycle-')||data?.kind==='cycle-closure'
+const isWorkoutRecord=(key,data)=>key.startsWith('w-')&&!key.startsWith('w-scale-')&&data?.kind!=='weigh-in'&&!isCycleRecord(key,data)&&!isHexRecord(key,data)
+const splitDays=list=>[...new Set((list||[]).map(x=>x.day))]
+function planCycleId(data){
+ if(!data||data.deleted||!splitDays(data.list).length)return null
+ if(typeof data.cycle_plan_id==='string'&&/^[a-zA-Z0-9-]+$/.test(data.cycle_plan_id))return data.cycle_plan_id
+ // Deterministic migration for independently upgraded devices on the same legacy split.
+ // Ignore preferences and unilateral toggles; they are not a split replacement.
+ const source=JSON.stringify((data.list||[]).map(x=>[x.day,x.name,x.n,x.targets?.weight||[],x.targets?.reps||[]]))
+ let a=2166136261,b=0x9e3779b9
+ for(let i=0;i<source.length;i++){const c=source.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,0x85ebca6b)}
+ return 'legacy-'+(a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0')
+}
+const cycleId=(generation,number)=>generation+'-'+number
+const cycleMarkerKey=(generation,number)=>'w-cycle-'+cycleId(generation,number)
+const validCycleNumber=n=>Number.isSafeInteger(n)&&n>0
+function cycleSnapshot(records){
+ const planData=records.plan?.data,generation=planCycleId(planData)
+ if(!generation)return null
+ const days=splitDays(planData.list)
+ let number=1
+ for(const [key,{data:w}] of Object.entries(records)){
+  if(!w||w.deleted||w.cycle_plan_id!==generation||!validCycleNumber(w.cycle_number))continue
+  if(isCycleRecord(key,w)&&w.kind==='cycle-closure')number=Math.max(number,w.cycle_number+1)
+  else if(isWorkoutRecord(key,w))number=Math.max(number,w.cycle_number)
+ }
+ const finished=new Set(),byDay=new Map()
+ const candidates=Object.entries(records).filter(([k,v])=>isWorkoutRecord(k,v.data)&&!v.data.deleted&&v.data.cycle_plan_id===generation&&v.data.cycle_number===number&&days.includes(v.data.cycle_day))
+ // Most recently finished session wins the day card; an extra unfinished session
+ // must not erase an already-finished day. All drafts remain reachable in History.
+ candidates.sort((a,b)=>(Number(!!b[1].data.done)-Number(!!a[1].data.done))||((b[1].data.finished_at||b[1].data.started_at||b[1].data.time||0)-(a[1].data.finished_at||a[1].data.started_at||a[1].data.time||0))||b[0].localeCompare(a[0]))
+ for(const [key,record] of candidates){
+  const w=record.data
+  if(w.done)finished.add(w.cycle_day)
+  if(!byDay.has(w.cycle_day))byDay.set(w.cycle_day,[key,record])
+ }
+ return {generation,number,id:cycleId(generation,number),days,finished,byDay}
+}
+function reconcileCycle(){
+ const c=cycleSnapshot(rec())
+ if(!c||!c.days.length||!c.days.every(d=>c.finished.has(d)))return null
+ const key=cycleMarkerKey(c.generation,c.number)
+ if(rec()[key]&&!rec()[key].data.deleted)return null
+ // Identical closure payload on every device, including disconnected devices.
+ // No clock or random ID is used, so retries cannot create a second rollover.
+ put(key,{kind:'cycle-closure',list:[],date:'',time:0,done:false,cycle_plan_id:c.generation,cycle_number:c.number,cycle_days:c.days.slice()})
+ return key
+}
+function cycleAnalysis(records){
+ const current=cycleSnapshot(records),groups=new Map()
+ function group(g,n,days=[]){
+  const id=cycleId(g,n)
+  if(!groups.has(id))groups.set(id,{cycle_id:id,plan_generation:g,cycle_number:n,planned_days:[],finished_days:[],closed:false})
+  const x=groups.get(id)
+  if(!x.planned_days.length&&Array.isArray(days))x.planned_days=days.slice()
+  return x
+ }
+ for(const [k,v] of Object.entries(records)){
+  const w=v?.data
+  if(!w||w.deleted||typeof w.cycle_plan_id!=='string'||!validCycleNumber(w.cycle_number))continue
+  if(isCycleRecord(k,w)&&w.kind==='cycle-closure'){const x=group(w.cycle_plan_id,w.cycle_number,w.cycle_days);x.closed=true;for(const d of x.planned_days)if(!x.finished_days.includes(d))x.finished_days.push(d)}
+  else if(isWorkoutRecord(k,w)){
+   const x=group(w.cycle_plan_id,w.cycle_number,w.cycle_days)
+   if(w.done&&w.cycle_day&&!x.finished_days.includes(w.cycle_day))x.finished_days.push(w.cycle_day)
+  }
+ }
+ if(current)group(current.generation,current.number,current.days)
+ return {current_cycle_id:current?.id??null,training_cycles:[...groups.values()].map(x=>({
+  ...x,finished_days:x.planned_days.length?x.planned_days.filter(d=>x.finished_days.includes(d)):x.finished_days,
+  status:x.closed?'completed':x.cycle_id===current?.id?'current':x.plan_generation===current?.generation&&x.cycle_number<current.number?'completed':'superseded'
+ })).sort((a,b)=>a.plan_generation.localeCompare(b.plan_generation)||a.cycle_number-b.cycle_number)}
+}
 const blank=()=>({reps:'',weight:'',completed:false})
 const WORKOUT_IDLE_MS=30*60*1000
-let workoutClockTimer,finishingWorkout=false
+let workoutClockTimer,finishingWorkout=false,replacingPlan=false
 const validTime=t=>typeof t==='number'&&Number.isFinite(t)&&t>0
 function hasCompletedSets(w){
  return (w?.list||[]).some(ex=>(ex.sets||[]).some(set=>set.completed===true))
@@ -558,6 +662,7 @@ async function init(){
  if(m.sessionNote||old.some(x=>x.sets.some(s=>s.completed||s.reps||s.weight)))put(S.active='w-'+uid(),{date:m.workoutDate||today(),time:Date.now(),note:m.sessionNote||'',list:old,done:false})
  save()
  }
+ if(reconcileCycle())save()
  initializeIdleTracking();draw();sync()
 }
 function go(i){clearUndo();page=i;draw();window.scrollTo(0,0)}
@@ -567,10 +672,11 @@ function navIcon(i){
 }
 function draw(keepClock=false){
  pendingRender=false
- $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+(page===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
- $('app').innerHTML=[work,historyView,null,settings][page]()
+ $('tabs').innerHTML=[['Workout',0],['History',1],['Settings',3]].map(([n,i])=>'<button class="'+((page===4?3:page)===i?'on':'')+'" onclick="go('+i+')">'+navIcon(i)+n+'</button>').join('')
+ $('app').innerHTML=[work,historyView,null,settings,hexView][page]()
  if(!page&&current())stats()
  if(page===3)renderScale()
+ if(page===4)renderHexMetrics()
  document.querySelectorAll('details[data-ex]').forEach(el=>el.addEventListener('toggle',()=>{if(el.isConnected)openEx[el.dataset.ex]=el.open}))
  if(!keepClock)scheduleWorkoutClock()
 }
@@ -611,27 +717,27 @@ function resultRow(x){
  const chips=x.sets.map((z,i)=>z.completed?`<span class="resultSet"><span>SET ${i+1}</span>${html(String(z.weight??'')||'—')} kg <i>×</i> ${html(String(z.reps??'')||'—')} reps</span>`:'').join('')
  return `<div class="resultRow"><div class="resultHeading"><strong>${html(x.name)}</strong>${x.unilateral===true?'<span class="unilateral-tag">Unilateral</span>':''}</div><div class="resultChips">${chips||'<small>No completed sets</small>'}</div></div>`
 }
-function dayHead(name,n,total,done=0,date=''){
+function dayHead(name,n,total,done=0,date='',finished=false){
  const fraction=total?Math.max(0,Math.min(1,done/total)):0
  const percent=Math.round(fraction*100)
- return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">Last · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="--progress:${fraction*100}%" ${current()?'id=bar':''}></div></div></summary>`
+ return `<summary class="day-head"><div class="day-title-row"><span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg></span><span class="day-name">${html(name)}</span><span class="pill">${n} exercises</span><span class="pill" ${current()?'id=total':''}>${done}/${total} sets</span><span class="pill done" ${current()?'id=percent':''}>${percent}%</span>${date?`<span class="pill">${finished?'Finished':'In progress'} · ${displayDate(date)}</span>`:''}</div><div class="day-progress"><div class="bar" style="--progress:${fraction*100}%" ${current()?'id=bar':''}></div></div></summary>`
 }
 let dayOpen=true
 function work(){
  const w=current()
  if(!w&&!plan().length)return '<h2>Workouts</h2><p>No split loaded.</p><button class="on" onclick="go(3)">Import split in Settings</button>'
- if(!w)return '<h2>Workouts</h2><p>Today · '+displayDate(today())+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>{
+ if(!w){const cycle=cycleSnapshot(rec());return '<h2>Workouts</h2><p>Today · '+displayDate(today())+'</p>'+([...new Set(plan().map(x=>x.day))].map((d,i)=>{
  const list=plan().filter(x=>x.day===d)
- const last=sessions().find(([,v])=>v.data.done&&v.data.list.some(x=>x.day===d))
+ const last=cycle?.byDay.get(d)
  const saved=last?.[1].data
  const entries=saved?.list.filter(x=>x.day===d)||[]
  const sets=entries.flatMap(x=>x.sets)
  const total=saved?sets.length:list.reduce((n,x)=>n+x.n,0)
  const completed=sets.filter(z=>z.completed).length
- return `<details class="day-card">${dayHead(d,list.length,total,completed,saved?.date)}<div class="day-body">
+ return `<details class="day-card">${dayHead(d,list.length,total,completed,saved?.date,!!saved?.done)}<div class="day-body">
  ${saved?entries.map(resultRow).join(''):list.map(x=>'<p>'+html(x.name)+' · '+x.n+' sets</p>').join('')}
- <div class="row">${saved?`<button class="on" onclick="resume('${last[0]}')">Continue saved workout →</button><button onclick="newSession(${i})">New session · 0%</button>`:`<button class="on" onclick="start(${i})">Start workout →</button>`}</div></div></details>`
- }).join('')||'<button class=on onclick="go(3)">Import split in Settings</button>')
+ <div class="row">${saved?`<button class="on" onclick="resume('${last[0]}')">${saved.done?'Continue saved workout':'Continue workout'} →</button><button onclick="newSession(${i})">New Session</button>`:`<button class="on" onclick="start(${i})">Start workout →</button>`}</div></div></details>`
+ }).join('')||'<button class=on onclick="go(3)">Import split in Settings</button>')}
  return `<details class="day-card" ${dayOpen?'open':''} ontoggle="if(this.isConnected)dayOpen=this.open">${dayHead([...new Set(w.list.map(x=>x.day))].join(' / '),w.list.length,w.list.flatMap(x=>x.sets).length,w.list.flatMap(x=>x.sets).filter(z=>z.completed).length)}<div class="day-body">`+
  w.list.map((x,i)=>{
  const prev=previous(x)
@@ -651,12 +757,14 @@ function work(){
 function newSession(i){
  if(!current()&&confirm('Start a separate workout with unchecked sets? Your saved workout stays in History.'))start(i)
 }
-function start(i){dayOpen=true;
- openEx={}
- day=[...new Set(plan().map(x=>x.day))][i]
+function start(i){
+ if(current()||finishingWorkout||replacingPlan)return
+ const cycle=cycleSnapshot(rec());if(!cycle||!cycle.days[i])return
+ dayOpen=true;openEx={}
+ day=cycle.days[i]
  const list=plan().filter(x=>x.day===day).map(x=>({...x,unilateral:unilateralPreference(x,rec().plan?.data),sets:Array.from({length:x.n},blank)}))
  const now=Date.now()
- put(S.active='w-'+uid(),{list,date:today(),time:now,started_at:now,last_modified_at:now,note:'',done:false})
+ put(S.active='w-'+uid(),{list,date:today(),time:now,started_at:now,last_modified_at:now,note:'',done:false,cycle_plan_id:cycle.generation,cycle_number:cycle.number,cycle_day:day,cycle_days:cycle.days.slice()})
  for(let x of list){let p=previous(x);x.sets.forEach((s,j)=>{for(const k of ['weight','reps']){
  const t=x.targets?.[k]||[]
  s[k]=(t.length===1?t[0]:t[j])||String(p[j]?.[k]??'')
@@ -763,6 +871,7 @@ function undoRemoval(){
  if(removed.length)showUndo();else clearUndo()
 }
 function finishWorkout(button=null,automatic=false){
+ if(replacingPlan)return
  const id=S.active,w=current()
  if(!w||w.deleted||finishingWorkout||button?.disabled||(automatic&&w.done))return
  if(automatic&&(!hasCompletedSets(w)||!workoutIdleAnchor(w)||Date.now()-workoutIdleAnchor(w)<WORKOUT_IDLE_MS))return
@@ -771,7 +880,9 @@ function finishWorkout(button=null,automatic=false){
  clearTimeout(workoutClockTimer)
  if(button)button.disabled=true
  const before=rec()[id],wasSaved=!!w.done
+ let closureKey=null,closureBefore=null
  const rollback=()=>{
+   if(closureKey){if(closureBefore)rec()[closureKey]=closureBefore;else delete rec()[closureKey]}
    rec()[id]=before;S.active=id;failed=true;finishingWorkout=false
    if(button)button.disabled=false
    msg('Save failed · retry Finish')
@@ -786,6 +897,7 @@ function finishWorkout(button=null,automatic=false){
      const end=automatic?workoutIdleAnchor(w):now
      put(id,{...w,done:true,time:end,finished_at:end,last_modified_at:now,
       finish_reason:automatic?'inactivity':'manual',auto_finished_at:automatic?now:null})
+     const c=cycleSnapshot(rec());if(c){closureBefore=rec()[cycleMarkerKey(c.generation,c.number)];closureKey=reconcileCycle()}
    }
    // Closing an already saved workout does not modify its record or timestamps.
    S.active=''
@@ -799,6 +911,7 @@ function finishWorkout(button=null,automatic=false){
         go(0)
         $('app').insertAdjacentHTML('afterbegin','<p role="status" style="color:var(--accent)">'+(automatic?'Workout saved after 30 min inactivity':wasSaved?'Workout closed':'Workout saved to History')+'</p>')
        }else if(page===1)draw()
+       else if(page===4)renderHexMetrics()
      }
      scheduleWorkoutClock()
      if(S.url)sync()
@@ -808,9 +921,26 @@ function finishWorkout(button=null,automatic=false){
 }
 function reset(){if(confirm('Clear current sets and note?')){clearUndo();const now=Date.now();current().list.forEach(x=>x.sets=x.sets.map(()=>({...blank(),last_modified_at:now})));current().note='';touch(true,now);draw()}}
 function discard(){if(confirm('Discard this workout on all synced devices?')){clearUndo();put(S.active,{deleted:true});S.active='';save();draw()}}
-function resume(k){dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;initializeIdleTracking();save();go(0)}
+function resume(k){if(replacingPlan||finishingWorkout)return;dayOpen=true;openEx={};if(current()&&S.active!==k)return alert('Finish your open workout first.');if(!rec()[k]?.data?.list)return;S.active=k;initializeIdleTracking();save();go(0)}
 function historyView(){return '<div class=row><h3>Workout history</h3></div>'+ (sessions().map(([k,{data:w}])=>`<details><summary>${displayDate(w.date)} · ${html([...new Set(w.list.map(x=>x.day))].join(' / '))} · ${w.done?'Saved':'In progress'}${w.done&&workoutMinutes(w)!==null?' · '+html(workoutMinutes(w))+' min':''}</summary>${w.done&&w.finish_reason==='inactivity'?'<p class="history-duration">Auto-finished</p>':''}<p>${html(w.note)}</p>${w.list.map(resultRow).join('')}<button onclick="resume('${k}')">Open</button></details>`).join('')||'<p>No workouts yet.</p>')}
-function commit(list){put('plan',{list,unilateral_preferences:rec().plan?.data.unilateral_preferences||{}});save();go(0)}
+function commit(list){
+ if(finishingWorkout||replacingPlan)return
+ // A replaced plan starts a new generation, even when the CSV is identical.
+ // Detach any open session without changing or deleting its record.
+ const oldPlan=rec().plan,oldActive=S.active
+ replacingPlan=true
+ const rollback=()=>{
+  if(oldPlan)rec().plan=oldPlan;else delete rec().plan
+  S.active=oldActive;replacingPlan=false;failed=true;msg('Save failed · retry split import')
+ }
+ try{
+  put('plan',{list,unilateral_preferences:oldPlan?.data.unilateral_preferences||{},cycle_plan_id:'p-'+uid()})
+  S.active=''
+  const tx=save()
+  tx.addEventListener('abort',rollback)
+  tx.addEventListener('complete',()=>{replacingPlan=false;go(0)})
+ }catch(e){rollback();console.error(e)}
+}
 function build(){
  let a=[],columns=['day','exercise','target_sets','weight','reps'],row=0
  for(let line of $('raw').value.trim().split(/\r?\n/)){
@@ -890,12 +1020,16 @@ function buildAnalysisExport(records,exportedAt=new Date()){
  const planData=active.find(([key])=>key==='plan')?.[1].data
  const split=planData?.list||[]
  return {
-  schema_version:3,
+  schema_version:5,
+  hex_core:hexExport(records,hexLocalDate(+exportedAt)),
+  ...cycleAnalysis(records),
   exported_at:exportedAt.toISOString(),
   measurement_units:{exercise_weight:'kg',bodyweight:'kg',repetitions:'count'},
   training_split:split.map(ex=>exportExercise({...ex,unilateral:unilateralPreference(ex,planData)},false)),
-  workout_history:active.filter(([key,{data}])=>key.startsWith('w-')&&!key.startsWith('w-scale-')&&data.kind!=='weigh-in')
+  workout_history:active.filter(([key,{data}])=>isWorkoutRecord(key,data))
    .sort(newestFirst).map(([, {data:w}])=>({
+    cycle_id:typeof w.cycle_plan_id==='string'&&validCycleNumber(w.cycle_number)?cycleId(w.cycle_plan_id,w.cycle_number):null,
+    cycle_day:w.cycle_day??null,
     date:w.date??null,
     recorded_at:exportTimestamp(w.time),
     started_at:exportTimestamp(w.started_at),
@@ -1033,6 +1167,287 @@ async function refreshAppBuild(button){
  }catch{info.textContent='Could not load the published app. Check your connection and retry.'}
  finally{clearTimeout(timeout);button.disabled=false}
 }
+// Hex Core: independent, on-demand analytics and an isolated Settings screen.
+const HEX_KEY='w-hex-core',HEX_BASE=61.6,HEX_TARGET=72,HEX_GAIN=10.4,HEX_DAY=86400000
+const HEX_NAMES=['Incline Chest Press','Lat Pulldown','Lateral Raise Machine','Leg Extension']
+const isHexRecord=(key,data)=>key===HEX_KEY||data?.kind==='hex-core-config'
+const hexClamp=x=>Math.max(0,Math.min(1,x))
+const hexNumber=v=>(typeof v==='number'||typeof v==='string')&&String(v).trim()!==''&&Number.isFinite(Number(v))?Number(v):null
+const hexRound=(v,n=2)=>v===null?null:Number(v.toFixed(n))
+function hexDayIndex(date){
+ if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return null
+ const t=Date.parse(date+'T00:00:00Z')
+ return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===date?t/HEX_DAY:null
+}
+function hexLocalDate(t){
+ const d=new Date(t);if(!Number.isFinite(+d))return null
+ return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
+}
+function hexRecordDay(w){
+ const d=hexDayIndex(w?.date)
+ if(d!==null)return d
+ const t=[w?.finished_at,w?.started_at,w?.time].find(v=>Number.isFinite(v)&&v>0)
+ return t===undefined?null:hexDayIndex(hexLocalDate(t))
+}
+function hexConfig(records){
+ const raw=records[HEX_KEY]?.data
+ const config=raw&&!raw.deleted&&isHexRecord(HEX_KEY,raw)?raw:{}
+ const benchmarks=HEX_NAMES.map((name,i)=>{
+  const v=config.benchmarks?.[i]||{},reps=hexNumber(v.reps),target=hexNumber(v.target_kg)
+  const base=hexNumber(v.baseline_kg)
+  return {name:typeof v.name==='string'&&v.name.trim()?v.name.trim():name,
+   reps:Number.isInteger(reps)&&reps>=1&&reps<=100?reps:null,
+   unilateral:v.unilateral===true,
+   comparable_since:hexDayIndex(v.comparable_since)!==null?v.comparable_since:null,
+   target_kg:target!==null&&target>0&&target<=999.99?target:null,
+   baseline_kg:base!==null&&base>0?base:null,
+   baseline_date:hexDayIndex(v.baseline_date)!==null?v.baseline_date:null,
+   baseline_workout_id:typeof v.baseline_workout_id==='string'?v.baseline_workout_id:null}
+ })
+ const schedule=(Array.isArray(config.schedule)?config.schedule:[]).flatMap(v=>{
+  const per_week=hexNumber(v?.per_week)
+  return hexDayIndex(v?.from)!==null&&Number.isInteger(per_week)&&per_week>=1&&per_week<=7?[{from:v.from,per_week}]:[]
+ }).sort((a,b)=>a.from.localeCompare(b.from))
+ return {benchmarks,schedule:[...new Map(schedule.map(v=>[v.from,v])).values()]}
+}
+function hexMass(records,day){
+ const weighIns=Object.entries(records).flatMap(([key,v])=>{
+  const w=v?.data
+  if(!w||w.deleted||isHexRecord(key,w)||(!key.startsWith('w-scale-')&&w.kind!=='weigh-in'))return []
+  const kg=hexNumber(w.kg),d=hexRecordDay(w)
+  return kg!==null&&kg>0&&d!==null&&d<=day?[{kg,d}]:[]
+ })
+ if(!weighIns.length)return {average_kg:null,remaining_kg:null,activation:null,samples:0,stale:false,window_end:null}
+ const latest=Math.max(...weighIns.map(w=>w.d)),end=latest<day-6?latest:day
+ const inWindow=weighIns.filter(w=>w.d>=end-6&&w.d<=end)
+ const average=inWindow.reduce((sum,w)=>sum+w.kg,0)/inWindow.length
+ return {average_kg:average,remaining_kg:Math.max(0,HEX_TARGET-average),activation:average>=HEX_TARGET-1e-9?1:hexClamp((average-HEX_BASE)/HEX_GAIN),samples:inWindow.length,stale:end!==day,window_end:new Date(end*HEX_DAY).toISOString().slice(0,10)}
+}
+function hexFinishedWorkouts(records,day){
+ return Object.entries(records).flatMap(([id,v])=>{
+  const w=v?.data
+  if(!w||w.deleted||!w.done||!isWorkoutRecord(id,w)||!Array.isArray(w.list))return []
+  const d=hexRecordDay(w)
+  if(d===null||d>day)return []
+  return [{id,w,day:d,time:[w.started_at,w.finished_at,w.time].find(t=>Number.isFinite(t)&&t>0)||d*HEX_DAY}]
+ }).sort((a,b)=>a.day-b.day||a.time-b.time||a.id.localeCompare(b.id))
+}
+function hexBenchmark(workouts,b){
+ if(!b.reps)return {...b,best_kg:null,progress:null,reason:'Set an exact rep count'}
+ const matches=[]
+ const since=hexDayIndex(b.comparable_since)
+ for(const {id,w,day,time} of workouts){
+  if(since!==null&&day<since)continue
+  let best=null
+  for(const ex of w.list){
+   if(exerciseKey(ex.name)!==exerciseKey(b.name)||(ex.unilateral===true)!==b.unilateral)continue
+   for(const s of ex.sets||[]){
+    const kg=hexNumber(s.weight)
+    if(s.completed===true&&hexNumber(s.reps)===b.reps&&kg!==null&&kg>0)best=best===null?kg:Math.max(best,kg)
+   }
+  }
+  if(best!==null)matches.push({id,day,time,kg:best})
+ }
+ const first=matches[0]
+ const baseline=b.baseline_kg!==null?b.baseline_kg:first?.kg??null
+ const baselineDate=b.baseline_kg!==null?b.baseline_date:first?new Date(first.day*HEX_DAY).toISOString().slice(0,10):null
+ const baselineId=b.baseline_kg!==null?b.baseline_workout_id:first?.id??null
+ // Compare only the same exercise label, later or equal dates, exact reps, and sidedness.
+ const threshold=hexDayIndex(baselineDate)
+ const eligible=matches.filter(v=>threshold===null||v.day>=threshold)
+ const best=eligible.length?Math.max(...eligible.map(v=>v.kg)):null
+ let progress=null,reason=''
+ if(baseline===null)reason='Awaiting matching completed set'
+ else if(b.target_kg===null)reason='Set a target above baseline'
+ else if(b.target_kg<=baseline)reason='Target must exceed baseline'
+ else if(best===null)reason='Awaiting comparable performance'
+ else progress=hexClamp((best-baseline)/(b.target_kg-baseline))
+ return {...b,baseline_kg:baseline,baseline_date:baselineDate,baseline_workout_id:baselineId,best_kg:best,progress,reason}
+}
+function hexRadiation(workouts,schedule,day){
+ // One genuinely trained day at most per date. An empty finished log does not count.
+ const trained=new Set(workouts.filter(({w})=>w.list.some(ex=>(ex.sets||[]).some(z=>z.completed===true))).map(w=>w.day))
+ if(!schedule.length)return {value:null,coverage_days:0,reason:'Set planned workouts per week'}
+ if(!trained.size)return {value:null,coverage_days:0,reason:'Awaiting recorded workouts'}
+ const rates=schedule.map(v=>({from:hexDayIndex(v.from),rate:v.per_week}))
+ const firstObserved=Math.min(...trained),start=day-89
+ let coverage=0,expected=0,credited=0,actual=0
+ // Each rolling seven-day block is independently capped. Extra sessions
+ // cannot offset a missed week; rest days are built into the weekly frequency.
+ for(let stop=day;stop>=start;stop-=7){
+  let blockExpected=0,blockActual=0
+  for(let d=Math.max(start,stop-6);d<=stop;d++){
+   if(d<firstObserved)continue
+   const rate=rates.reduce((last,v)=>v.from<=d?v:last,null)
+   if(!rate)continue
+   coverage++;blockExpected+=rate.rate/7
+   if(trained.has(d))blockActual++
+  }
+  actual+=blockActual;expected+=blockExpected;credited+=Math.min(blockActual,blockExpected)
+ }
+ if(coverage<28||expected<=0)return {value:null,coverage_days:coverage,reason:'Needs at least 28 days of established training history',expected_workouts:expected,trained_days:actual}
+ // Coverage ramps the maximum gradually; full radiation requires 90 observed days.
+ let value=hexClamp(credited/expected)*hexClamp(coverage/90)
+ if(value>1-1e-12)value=1
+ return {value,coverage_days:coverage,reason:'',expected_workouts:expected,trained_days:actual,credited_workouts:credited}
+}
+function hexMetrics(records,nowDate=today()){
+ const day=hexDayIndex(nowDate)
+ const config=hexConfig(records),workouts=hexFinishedWorkouts(records,day)
+ const mass=hexMass(records,day),benchmarks=config.benchmarks.map(b=>hexBenchmark(workouts,b))
+ const heat=benchmarks.every(b=>b.progress!==null)?benchmarks.reduce((s,b)=>s+b.progress,0)/benchmarks.length:null
+ const radiation=hexRadiation(workouts,config.schedule,day)
+ return {baseline_kg:HEX_BASE,target_kg:HEX_TARGET,target_gain_kg:HEX_GAIN,mass,heat,benchmarks,radiation,schedule:config.schedule,white_hot:mass.activation===1&&heat===1&&radiation.value===1}
+}
+function hexExport(records,nowDate=today()){
+ const m=hexMetrics(records,nowDate)
+ const roundMetric=v=>hexRound(v)
+ return {baseline_kg:HEX_BASE,target_kg:HEX_TARGET,target_gain_kg:HEX_GAIN,
+  average_weight_kg:roundMetric(m.mass.average_kg),remaining_kg:roundMetric(m.mass.remaining_kg),
+  activation:hexRound(m.mass.activation,6),heat:hexRound(m.heat,6),radiation:hexRound(m.radiation.value,6),white_hot:m.white_hot,
+  weigh_in_window_end:m.mass.window_end,weigh_in_samples:m.mass.samples,stale_weight_average:m.mass.stale,
+  benchmarks:m.benchmarks.map(({baseline_workout_id,...b})=>({...b,progress:hexRound(b.progress,6)})),
+  training_schedule:m.schedule,consistency:{...m.radiation,value:hexRound(m.radiation.value,6)}}
+}
+const HEX_COLORS=[[163,255,18],[234,179,8],[249,115,22],[239,32,32],[153,15,25]]
+function hexThermalColor(heat){
+ if(heat===null)return '#788f83'
+ const t=hexClamp(heat)*4,i=Math.min(3,Math.floor(t)),f=t-i
+ return 'rgb('+HEX_COLORS[i].map((v,j)=>Math.round(v+(HEX_COLORS[i+1][j]-v)*f)).join(',')+')'
+}
+// Exactly the reference's five concentric hexagons, rotated sectors and branch routes.
+// The central radial spine is split into connected segments to stage outward travel.
+const HEX_PATHS=[
+ ...[18,36,54,72,90].map((r,i)=>({d:'M'+r+' 0 L'+r*.5+' '+r*.866,s:.08+i*.12,e:.16+i*.12})),
+ ...[[0,18,0,.08],[18,36,.12,.20],[36,54,.24,.32],[54,72,.36,.44],[72,90,.48,.56],[90,105,.60,.66]].map(([a,b,s,e])=>({d:'M'+a+' 0 H'+b,s,e})),
+ ...[['M36 0 L48 -18 H66',.67,.78],['M54 0 L68 20 H85',.76,.86],['M90 0 L105 -22 H119',.84,.96],['M90 0 L105 22 H119',.84,.96]].map(([d,s,e])=>({d,s,e}))
+]
+function hexSvg(){
+ const layer=(id,width,filter='')=>'<g id="'+id+'" fill="none" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="miter"'+(filter?' filter="url(#'+filter+')"':'')+'>'+
+  Array.from({length:6},(_,i)=>'<g transform="rotate('+i*60+')">'+HEX_PATHS.map(({d,s,e})=>'<path d="'+d+'" pathLength="100" data-s="'+s+'" data-e="'+e+'"/>').join('')+
+  [-22,22].map(y=>'<circle cx="119" cy="'+y+'" r="3" class="hexTerminal"/>').join('')+'</g>').join('')+'</g>'
+ return '<svg id="hexCoreSvg" class="hexCoreSvg" viewBox="0 0 320 300" role="img" aria-label="Hex Core energy circuitry"><defs><filter id="hexOuter" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur id="hexBlur" stdDeviation="3"/></filter><filter id="hexInner" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.5"/></filter></defs><g transform="translate(160 150)">'+
+ layer('hexInactive',1.4)+layer('hexRadiant',9,'hexOuter')+layer('hexInnerGlow',4,'hexInner')+layer('hexLit',1.8)+'<circle id="hexCenterHalo" r="9" filter="url(#hexOuter)" opacity="0"/><circle id="hexCenter" r="5" fill="#292e34"/></g></svg>'
+}
+let hexFormDirty=false,hexFormSignature='',hexSaving=false
+const hexPercent=v=>v===null?'Not established':(v===1?'100':Math.min(99.9,Math.round(v*1000)/10))+'%'
+const hexKg=v=>v===null?'—':v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2})+' kg'
+const hexSettingSignature=()=>JSON.stringify(hexConfig(rec()))
+function hexConfigMarkup(){
+ const c=hexConfig(rec()),latest=c.schedule.at(-1)
+ return '<div class="hexConfigFields" oninput="hexFormDirty=true"><p>Use the same machine and variation for each exact exercise name, reps and sidedness. If equipment changed, use a new exercise name or set a comparable-since date. Targets must exceed measured baselines. All four benchmarks are required for heat.</p>'+
+ c.benchmarks.map((b,i)=>'<div class="hexBenchmark"><label>Benchmark '+(i+1)+'<input id="hexName'+i+'" maxlength="100" value="'+html(b.name)+'" autocomplete="off"></label><div class="hexInputGrid"><label>Exact reps<input id="hexReps'+i+'" type="number" inputmode="numeric" min="1" max="100" value="'+html(b.reps??'')+'"></label><label>Target kg<input id="hexTarget'+i+'" type="number" inputmode="decimal" min="0.01" max="999.99" step="0.01" value="'+html(b.target_kg??'')+'"></label></div><label class="hexCheck"><input type="checkbox" id="hexUni'+i+'" '+(b.unilateral?'checked':'')+'> Per side / unilateral</label><label>Comparable since (optional)<input id="hexComparable'+i+'" type="date" max="'+today()+'" value="'+html(b.comparable_since??'')+'"></label><small id="hexBenchmarkStatus'+i+'"></small></div>').join('')+
+ '<div class="hexFrequency"><h3>Training schedule</h3><p>Enter your actual planned frequency, including rest days. A new frequency takes effect on the date selected.</p><div class="hexInputGrid"><label>Workouts per week<input id="hexFrequency" type="number" min="1" max="7" inputmode="numeric" value="'+html(latest?.per_week??'')+'" oninput="hexFrequencyChanged()"></label><label>Effective from<input id="hexSince" type="date" max="'+today()+'" value="'+html(latest?.from??today())+'"></label></div><small>90-day rolling window · once per day · weekly cap. First score after 28 observed days; full radiation requires 90.</small></div>'+
+ '<button class="on" id="hexSave" type="button" onclick="saveHexConfig()">Save configuration</button><p class="hexFeedback" id="hexFeedback" role="status"></p></div>'
+}
+function hexFrequencyChanged(){
+ const c=hexConfig(rec()),latest=c.schedule.at(-1)
+ if(latest&&Number($('hexFrequency').value)!==latest.per_week)$('hexSince').value=today()
+}
+function openHex(){
+ // A configured benchmark with no historical sample establishes its baseline
+ // from the first genuinely comparable finished workout. Persist only once,
+ // never on ordinary renders or on a cycle/split change.
+ const before=rec()[HEX_KEY]
+ if(before&&!before.data.deleted&&!hexSaving&&!busy&&!conflictsHeld.has(HEX_KEY)){
+  const c=hexConfig(rec()),workouts=hexFinishedWorkouts(rec(),hexDayIndex(today()))
+  let captured=false
+  const benchmarks=c.benchmarks.map(b=>{
+   if(b.baseline_kg!==null||!b.reps)return b
+   const m=hexBenchmark(workouts,b)
+   if(m.baseline_kg===null)return b
+   captured=true
+   return {...b,baseline_kg:m.baseline_kg,baseline_date:m.baseline_date,baseline_workout_id:m.baseline_workout_id}
+  })
+  if(captured){
+   hexSaving=true
+   const rollback=()=>{rec()[HEX_KEY]=before;hexSaving=false;failed=true;if(page===4){hexFormDirty=false;renderHexMetrics();if($('hexSave'))$('hexSave').disabled=false}}
+   try{
+    put(HEX_KEY,{...before.data,benchmarks,schedule:c.schedule})
+    const tx=save();tx.addEventListener('abort',rollback)
+    tx.addEventListener('complete',()=>{hexSaving=false;if(page===4&&$('hexSave'))$('hexSave').disabled=false})
+   }catch(e){rollback();console.error(e)}
+  }
+ }
+ go(4)
+ if(hexSaving&&$('hexSave'))$('hexSave').disabled=true
+}
+function hexView(){
+ hexFormDirty=false;hexFormSignature=hexSettingSignature()
+ return '<section class="hexScreen"><div class="hexHead"><h2>Hex Core</h2><button type="button" onclick="go(3)">‹ Settings</button></div><div class="hexStage"><div id="hexState" class="hexState" aria-live="polite"></div>'+hexSvg()+'<div id="hexMetrics" class="hexMetrics"></div></div><details class="hexSetup" id="hexSetup"><summary>Progression configuration</summary><div id="hexConfigFields">'+hexConfigMarkup()+'</div></details></section>'
+}
+function updateHexVisual(m){
+ const svg=$('hexCoreSvg');if(!svg)return
+ const a=m.mass.activation??0,g=m.radiation.value??0,color=hexThermalColor(m.heat)
+ const lit=m.white_hot?'#ffffff':color,halo=m.white_hot?'#ef2020':color
+ const inactive=$('hexInactive');inactive.setAttribute('stroke','#292e34')
+ for(const [id,stroke,opacity] of [['hexRadiant',halo,m.white_hot ? .52 :g*g*.65],['hexInnerGlow',halo,m.white_hot ? .36 :g*.56],['hexLit',lit,1]]){
+  const group=$(id);group.setAttribute('stroke',stroke);group.setAttribute('opacity',opacity)
+  for(const p of group.querySelectorAll('path')){
+   const f=hexClamp((a-Number(p.dataset.s))/(Number(p.dataset.e)-Number(p.dataset.s)))
+   p.setAttribute('stroke-dasharray',(f*100)+' 100');p.setAttribute('opacity',f>0?1:0)
+  }
+  for(const t of group.querySelectorAll('.hexTerminal')){t.setAttribute('opacity',hexClamp((a-.96)/.04))}
+ }
+ $('hexBlur').setAttribute('stdDeviation',3+7*g)
+ $('hexCenter').setAttribute('fill',a>0?lit:'#292e34')
+ $('hexCenterHalo').setAttribute('fill',halo);$('hexCenterHalo').setAttribute('opacity',a>0?(m.white_hot ? .56 :g*g*.65):0)
+ const state=$('hexState');state.textContent=m.white_hot?'WHITE-HOT':m.mass.activation===null?'AWAITING WEIGH-IN':a===0?'DORMANT':'ACTIVATED'
+ state.style.color=m.white_hot?'#ffffff':a>0?color:'var(--muted)'
+ svg.setAttribute('aria-label','Hex Core. Activation '+hexPercent(m.mass.activation)+', heat '+hexPercent(m.heat)+', radiation '+hexPercent(m.radiation.value)+(m.white_hot?', white-hot maximum state':''))
+}
+function renderHexMetrics(){
+ if(page!==4||!$('hexMetrics'))return
+ const m=hexMetrics(rec());updateHexVisual(m)
+ $('hexMetrics').innerHTML='<div class="hexWeight"><span>7-day average</span><strong>'+hexKg(m.mass.average_kg)+'</strong><small>'+(m.mass.stale?'Last available average · '+html(m.mass.window_end):m.mass.samples?m.mass.samples+' weigh-in'+(m.mass.samples===1?'':'s')+' in window':'No weigh-ins recorded')+'</small></div>'+
+ '<div class="hexMassGrid"><div><span>Target</span><strong>72 kg</strong></div><div><span>Remaining</span><strong>'+hexKg(m.mass.remaining_kg)+'</strong></div></div>'+
+ '<div class="hexTriple">'+[['Activation',m.mass.activation],['Heat',m.heat],['Radiation',m.radiation.value]].map(([label,v])=>'<div><span>'+label+'</span><strong class="'+(v===null?'hexUnknown':'')+'">'+hexPercent(v)+'</strong></div>').join('')+'</div>'+
+ '<p class="hexMeta">Baseline 61.6 kg · bodyweight, not lean mass.</p>'+(m.heat===null?'<p class="hexMeta">Configure comparable benchmarks to establish heat.</p>':'')+(!m.radiation.reason?'':'<p class="hexMeta">'+html(m.radiation.reason)+'</p>')
+ // A remote configuration change must not overwrite unfinished form edits.
+ if(hexSettingSignature()!==hexFormSignature&&!hexSaving&&!hexFormDirty){
+  $('hexConfigFields').innerHTML=hexConfigMarkup();hexFormSignature=hexSettingSignature()
+ }
+ m.benchmarks.forEach((b,i)=>{const el=$('hexBenchmarkStatus'+i);if(el)el.textContent='Baseline '+hexKg(b.baseline_kg)+' · best '+hexKg(b.best_kg)+(b.progress!==null?' · '+hexPercent(b.progress):' · '+b.reason)})
+}
+function saveHexConfig(){
+ if(page!==4||hexSaving)return
+ const feedback=$('hexFeedback'),old=hexConfig(rec())
+ if(hexSettingSignature()!==hexFormSignature){feedback.textContent='Configuration changed on another device. Reopen Hex Core before saving.';return}
+ const proposed=[]
+ for(let i=0;i<HEX_NAMES.length;i++){
+  const name=$('hexName'+i).value.trim(),repText=$('hexReps'+i).value.trim(),targetText=$('hexTarget'+i).value.trim()
+  const reps=hexNumber(repText),target=hexNumber(targetText),unilateral=$('hexUni'+i).checked,comparable=$('hexComparable'+i).value||null
+  if(!name||name.length>100||(comparable&&(hexDayIndex(comparable)===null||comparable>today()))||(repText&&(!Number.isInteger(reps)||reps<1||reps>100))||(targetText&&(target===null||target<=0||target>999.99))){feedback.textContent='Check benchmark '+(i+1)+': name, reps (1–100) and target kg.';return}
+  const b=old.benchmarks[i],same=exerciseKey(name)===exerciseKey(b.name)&&reps===b.reps&&unilateral===b.unilateral&&comparable===b.comparable_since
+  proposed.push({name,reps,unilateral,comparable_since:comparable,target_kg:target,baseline_kg:same?b.baseline_kg:null,baseline_date:same?b.baseline_date:null,baseline_workout_id:same?b.baseline_workout_id:null})
+ }
+ if(new Set(proposed.map(b=>exerciseKey(b.name)+'|'+b.reps+'|'+b.unilateral)).size!==proposed.length){feedback.textContent='Each benchmark must use a distinct exercise or variation.';return}
+ const workouts=hexFinishedWorkouts(rec(),hexDayIndex(today()))
+ const benchmarks=proposed.map(b=>{
+  const measured=hexBenchmark(workouts,b)
+  return {...b,baseline_kg:measured.baseline_kg,baseline_date:measured.baseline_date,baseline_workout_id:measured.baseline_workout_id}
+ })
+ if(benchmarks.some(b=>b.target_kg!==null&&b.baseline_kg!==null&&b.target_kg<=b.baseline_kg)){feedback.textContent='Each configured target must exceed its measured baseline.';return}
+ const rateText=$('hexFrequency').value.trim(),rate=hexNumber(rateText),from=$('hexSince').value
+ let schedule=old.schedule.slice()
+ if(rateText){
+  if(!Number.isInteger(rate)||rate<1||rate>7||hexDayIndex(from)===null||from>today()){feedback.textContent='Enter a valid frequency (1–7) and effective date.';return}
+  const latest=schedule.at(-1)
+  if(!latest||latest.per_week!==rate||latest.from!==from){
+   // Earlier schedules remain intact; effective date determines the new segment.
+   schedule=schedule.filter(v=>v.from<from).concat({from,per_week:rate})
+  }
+ }else if(schedule.length){feedback.textContent='Keep the established schedule or enter a new frequency.';return}
+ if(JSON.stringify({benchmarks,schedule})===JSON.stringify(old)){hexFormDirty=false;feedback.textContent='No changes to save.';return}
+ const data={kind:'hex-core-config',list:[],date:'',time:0,done:false,benchmarks,schedule}
+ const before=rec()[HEX_KEY];hexSaving=true;$('hexSave').disabled=true
+ const rollback=()=>{if(before)rec()[HEX_KEY]=before;else delete rec()[HEX_KEY];hexSaving=false;failed=true;if(page===4&&$('hexFeedback')){$('hexSave').disabled=false;$('hexFeedback').textContent='Save failed. Try again.'}}
+ try{
+  put(HEX_KEY,data);const tx=save();tx.addEventListener('abort',rollback)
+  tx.addEventListener('complete',()=>{hexSaving=false;hexFormDirty=false;hexFormSignature=hexSettingSignature();if(page===4&&$('hexFeedback')){$('hexSave').disabled=false;$('hexFeedback').textContent='Configuration saved.';renderHexMetrics()}})
+ }catch(e){rollback();console.error(e)}
+}
+
 function settings(){return `<h2>Settings</h2>
 <details id="scale"><summary>Weigh-in <span id="latestKg"></span></summary>
 <div id="sinceKg" aria-live="polite"></div><div class="kgEntry"><label><input aria-label="Weight in kilograms" id="kg" onkeydown="if(event.key==='Enter')recordKg(event)" placeholder="0.0" maxlength="6" inputmode="decimal" autocomplete="off" enterkeyhint="done" onbeforeinput="filterNumber(event,'weight')" onpaste="validatePaste(event,'weight')" required oninput="weighInput(this)">kg</label><button class="on" id="saveKg" type="button" onclick="recordKg(event)">Save</button></div>
@@ -1050,6 +1465,7 @@ function settings(){return `<h2>Settings</h2>
  <p>Restoration backup includes revision metadata and deletion markers. Sync credentials are excluded.</p>
  <button onclick="download('splitlog.json',JSON.stringify(rec()))">Save restoration backup</button>
  <p>Restore a backup while disconnected</p><input type=file accept=".json" onchange="restore(this.files[0])"></details></details>
+<button type="button" class="hexMenu" onclick="openHex()"><span>Hex Core</span><span aria-hidden="true">›</span></button>
 <button id="refreshApp" onclick="refreshAppBuild(this)">↻ Refresh app</button>
 <p role="status" id="refreshInfo">Load the latest published version from GitHub Pages.</p>`}
 async function restore(f){
@@ -1059,7 +1475,7 @@ async function restore(f){
  for(let [k,v] of Object.entries(r)){
  if(!/^(plan|w-[a-zA-Z0-9-]+)$/.test(k)||(!v.data.deleted&&!Array.isArray(v.data.list)))throw Error()
  }
- if(confirm('Replace local records with this backup?')){S.r=r;S.active='';for(let v of Object.values(r)){v.rev=0;v.dirty=true}save();go(1)}
+ if(confirm('Replace local records with this backup?')){S.r=r;S.active='';for(let v of Object.values(r)){v.rev=0;v.dirty=true}reconcileCycle();save();go(1)}
  }catch{alert('Invalid backup')}
 }
 function disconnect(){resetSyncConnection();S.url=S.key='';save();draw()}
@@ -1148,6 +1564,7 @@ function refreshSyncUI(activeChanged,changed){
  if(!changed)return
  if(activeChanged&&page!==0)scheduleWorkoutClock()
  if(page===3){if($('rows'))renderScale();return}
+ if(page===4){renderHexMetrics();return}
  if(page===0&&activeChanged){
   // A remote structural change must not leave old positional set handlers attached.
   // Refresh this screen before another input event can target stale indices.
@@ -1246,7 +1663,7 @@ async function sync(manual=false){
     // Automatic sync never discards local changes, never blocks on a dialog.
     // A deliberate status-button tap is required to review a true conflict.
     if(!manual||editing()||!visible())continue
-    const label=k==='plan'?'training split':k.startsWith('w-scale-')?'weigh-in':'workout'
+    const label=k==='plan'?'training split':isCycleRecord(k,data)?'training cycle':isHexRecord(k,data)?'Hex Core configuration':k.startsWith('w-scale-')?'weigh-in':'workout'
     if(confirm('Conflict: '+label+'. Keep this device’s data and replace the Google Sheets version? Cancel leaves both unchanged.')){
      v.rev=rev;commit=true;conflictsHeld.delete(k);missingAcks.delete(k);retry=true;continue
     }
@@ -1267,6 +1684,7 @@ async function sync(manual=false){
    const sig=sentSignatures[k],old=missingAcks.get(k)
    missingAcks.set(k,{signature:sig,count:old?.signature===sig?old.count+1:1,sent})
   }
+  if(reconcileCycle()){commit=true;changed=true}
   if(commit){
    // Apply structural remote updates to the visible workout before yielding to input.
    try{save(true);refreshSyncUI(activeChanged,changed);await lastLocalWrite}
@@ -1307,9 +1725,9 @@ window.addEventListener('online',wakeSync)
 window.addEventListener('offline',()=>{lastWake=0;stopSyncTimer();syncController?.abort();if(connected())setSyncStatus('offline','Offline')})
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stopSyncTimer();return}
- if(S){checkWorkoutClock();wakeSync()}
+ if(S){checkWorkoutClock();if(page===4)renderHexMetrics();wakeSync()}
 })
-window.addEventListener('pageshow',()=>{if(S){checkWorkoutClock();wakeSync()}})
+window.addEventListener('pageshow',()=>{if(S){checkWorkoutClock();if(page===4)renderHexMetrics();wakeSync()}})
 function editing(){return document.activeElement?.matches('input:not([type=checkbox]),textarea,select')}
 function keyboardLayout(){const vv=window.visualViewport;document.documentElement.classList.toggle('keyboard',!!(editing()&&vv&&window.innerHeight-vv.height>100))}
 window.visualViewport?.addEventListener('resize',keyboardLayout)
