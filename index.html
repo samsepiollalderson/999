@@ -461,6 +461,20 @@ input,textarea,select{font-size:16px!important}
 .hexMassGrid>div,.hexTriple>div{min-width:0;padding:10px 4px;background:#111418;border:1px solid #23282e;border-radius:12px;display:grid;align-content:center;gap:5px}
 .hexMassGrid strong,.hexTriple strong{font-size:17px;font-weight:850;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .hexTriple .hexUnknown{font-size:10px;line-height:1.3;color:var(--muted)}
+/* Readable thermal typography; intensity follows the same radiation as the SVG. */
+.hexScreen .hexHead h2,.hexScreen .hexWeight strong,.hexScreen .hexMassGrid strong,.hexScreen .hexTriple strong:not(.hexUnknown){
+ color:var(--hex-text-color,var(--text));
+ text-shadow:0 0 var(--hex-glow-radius,0px) var(--hex-text-glow,transparent),0 0 var(--hex-glow-wide,0px) var(--hex-text-halo,transparent);
+ transition:color .7s ease,text-shadow .65s ease
+}
+.hexScreen .hexState{
+ text-shadow:0 0 var(--hex-glow-radius,0px) var(--hex-text-glow,transparent);
+ transition:color .65s ease,text-shadow .65s ease
+}
+.hexScreen .hexMetrics span{
+ color:var(--hex-label-color,var(--muted));text-shadow:0 0 var(--hex-glow-radius,0px) var(--hex-text-halo,transparent);
+ transition:color .7s ease,text-shadow .65s ease
+}
 .hexMeta{margin:0;text-align:center}
 .hexSetup{margin-top:13px}.hexSetup p{font-size:12px;line-height:1.5}
 .hexBenchmark{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -470,7 +484,7 @@ input,textarea,select{font-size:16px!important}
 .hexBenchmark .hexCheck{display:flex;align-items:center;gap:8px;margin:4px 0 7px}
 .hexCheck input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 .hexFeedback{min-height:18px;margin:6px 0 0;color:var(--muted)}.hexFrequency{margin:14px 0}
-@media(prefers-reduced-motion:reduce){.hexCoreSvg g,.hexCoreSvg path,.hexCoreSvg circle,.hexState{transition:none}}
+@media(prefers-reduced-motion:reduce){.hexCoreSvg g,.hexCoreSvg path,.hexCoreSvg circle,.hexScreen .hexHead h2,.hexScreen .hexWeight strong,.hexScreen .hexMassGrid strong,.hexScreen .hexTriple strong,.hexScreen .hexMetrics span,.hexScreen .hexState{transition:none}}
 </style></head><body>
 <header><b>Split<em>Log</em></b><button id=status onclick="sync(true)">Loading…</button></header>
 <aside hidden id="undoSet"><span id="undoLabel" role="status"></span> <button class="on" onclick="undoRemoval()">Undo</button></aside><nav id=tabs></nav><main id=app></main>
@@ -1320,7 +1334,7 @@ function hexThermalColor(heat){
 const HEX_PATHS=[
  ...[18,36,54,72,90].map((r,i)=>({d:'M'+r+' 0 L'+r*.5+' '+r*.866,s:.08+i*.12,e:.16+i*.12})),
  ...[[0,18,0,.08],[18,36,.12,.20],[36,54,.24,.32],[54,72,.36,.44],[72,90,.48,.56],[90,105,.60,.66]].map(([a,b,s,e])=>({d:'M'+a+' 0 H'+b,s,e})),
- ...[['M36 0 L48 -18 H66',.67,.78],['M54 0 L68 20 H85',.76,.86],['M90 0 L105 -22 H119',.84,.96],['M90 0 L105 22 H119',.84,.96]].map(([d,s,e])=>({d,s,e}))
+ ...[['M36 0 L48 -18 H66',.67,.78],['M54 0 L68 20 H85',.76,.86],['M90 0 L105 -22 H119',.84,1],['M90 0 L105 22 H119',.84,1]].map(([d,s,e])=>({d,s,e}))
 ]
 function hexSvg(){
  const layer=(id,width,filter='')=>'<g id="'+id+'" fill="none" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="miter"'+(filter?' filter="url(#'+filter+')"':'')+'>'+
@@ -1374,12 +1388,12 @@ function openHex(){
 }
 function hexView(){
  hexFormDirty=false;hexFormSignature=hexSettingSignature()
- return '<section class="hexScreen"><div class="hexHead"><h2>Hex Core</h2><button type="button" onclick="go(3)">‹ Settings</button></div><div class="hexStage"><div id="hexState" class="hexState" aria-live="polite"></div>'+hexSvg()+'<div id="hexMetrics" class="hexMetrics"></div></div><details class="hexSetup" id="hexSetup"><summary>Progression configuration</summary><div id="hexConfigFields">'+hexConfigMarkup()+'</div></details></section>'
+ return '<section class="hexScreen" id="hexScreen"><div class="hexHead"><h2>Hex Core</h2><button type="button" onclick="go(3)">‹ Settings</button></div><div class="hexStage"><div id="hexState" class="hexState" aria-live="polite"></div>'+hexSvg()+'<div id="hexMetrics" class="hexMetrics"></div></div><details class="hexSetup" id="hexSetup"><summary>Progression configuration</summary><div id="hexConfigFields">'+hexConfigMarkup()+'</div></details></section>'
 }
 function updateHexVisual(m){
  const svg=$('hexCoreSvg');if(!svg)return
  const a=m.mass.activation??0,g=m.radiation.value??0,color=hexThermalColor(m.heat)
- const lit=m.white_hot?'#ffffff':color,halo=m.white_hot?'#ef2020':color
+ const lit=m.white_hot?'#ffffff':color,halo=m.white_hot?'#ffffff':color
  const inactive=$('hexInactive');inactive.setAttribute('stroke','#292e34')
  for(const [id,stroke,opacity] of [['hexRadiant',halo,m.white_hot ? .52 :g*g*.65],['hexInnerGlow',halo,m.white_hot ? .36 :g*.56],['hexLit',lit,1]]){
   const group=$(id);group.setAttribute('stroke',stroke);group.setAttribute('opacity',opacity)
@@ -1393,7 +1407,21 @@ function updateHexVisual(m){
  $('hexCenter').setAttribute('fill',a>0?lit:'#292e34')
  $('hexCenterHalo').setAttribute('fill',halo);$('hexCenterHalo').setAttribute('opacity',a>0?(m.white_hot ? .56 :g*g*.65):0)
  const state=$('hexState');state.textContent=m.white_hot?'WHITE-HOT':m.mass.activation===null?'AWAITING WEIGH-IN':a===0?'DORMANT':'ACTIVATED'
- state.style.color=m.white_hot?'#ffffff':a>0?color:'var(--muted)'
+ // Keep the actual thermal hue in the halo, with a brighter tint on text
+ // for legibility even when the circuitry reaches deep molten red.
+ const rgb=m.white_hot?[255,255,255]:m.heat===null?[120,143,131]:color.match(/\d+/g).map(Number)
+ const tint=m.white_hot?'#ffffff':'rgb('+rgb.map(v=>Math.round(v*.48+255*.52)).join(',')+')'
+ const label=m.white_hot?'#ffffff':'rgb('+rgb.map((v,i)=>Math.round(v*.28+[163,172,182][i]*.72)).join(',')+')'
+ const power=a>0?g:0,panel=$('hexScreen')
+ if(panel){
+  panel.style.setProperty('--hex-text-color',a>0?tint:'var(--text)')
+  panel.style.setProperty('--hex-label-color',a>0?label:'var(--muted)')
+  panel.style.setProperty('--hex-text-glow','rgba('+rgb.join(',')+','+(power*.58)+')')
+  panel.style.setProperty('--hex-text-halo','rgba('+rgb.join(',')+','+(power*.22)+')')
+  panel.style.setProperty('--hex-glow-radius',(2+6*power)+'px')
+  panel.style.setProperty('--hex-glow-wide',(4+10*power)+'px')
+ }
+ state.style.color=a>0?tint:'var(--muted)' 
  svg.setAttribute('aria-label','Hex Core. Activation '+hexPercent(m.mass.activation)+', heat '+hexPercent(m.heat)+', radiation '+hexPercent(m.radiation.value)+(m.white_hot?', white-hot maximum state':''))
 }
 function renderHexMetrics(){
